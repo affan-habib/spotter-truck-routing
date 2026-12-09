@@ -150,7 +150,7 @@ export function RoutePlanner() {
   const status = pending
     ? "Planning routes…"
     : !error && plan && recommended
-      ? `${plan.routes.length} routes found. ${recommended.name} is recommended.`
+      ? `${plan.routes.length} ${plan.routes.length === 1 ? "route" : "routes"} found. ${recommended.name} is recommended.`
       : "";
 
   return (
