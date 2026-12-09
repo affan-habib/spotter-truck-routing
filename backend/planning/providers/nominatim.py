@@ -14,7 +14,7 @@ from ..domain.models import Place
 from .base import DataSource, PlaceNotFound, ProviderError
 from .http import JsonService
 
-URL = "https://nominatim.openstreetmap.org/search"
+BASE_URL = "https://nominatim.openstreetmap.org"
 
 
 class NominatimGeocoder:
@@ -24,9 +24,9 @@ class NominatimGeocoder:
         "https://nominatim.openstreetmap.org",
     )
 
-    def __init__(self, service: JsonService, url: str = URL) -> None:
+    def __init__(self, service: JsonService, base_url: str = BASE_URL) -> None:
         self._service = service
-        self._url = url
+        self._url = base_url.rstrip("/") + "/search"
 
     def geocode(self, query: str) -> Place:
         response = self._service.get(

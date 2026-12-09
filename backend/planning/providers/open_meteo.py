@@ -15,7 +15,7 @@ from ..domain.models import HourlySeries, LatLng
 from .base import DataSource, ProviderError
 from .http import JsonService
 
-URL = "https://api.open-meteo.com/v1/forecast"
+BASE_URL = "https://api.open-meteo.com"
 HOURLY_VARIABLES = "wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code"
 MAX_LOCATIONS_PER_REQUEST = 100
 MAX_PARALLEL_REQUESTS = 4
@@ -57,8 +57,9 @@ UNKNOWN_CONDITIONS = "Conditions unavailable"
 class OpenMeteo:
     source = DataSource("weather", "Open-Meteo (CC BY 4.0)", "https://open-meteo.com")
 
-    def __init__(self, service: JsonService) -> None:
+    def __init__(self, service: JsonService, base_url: str = BASE_URL) -> None:
         self._service = service
+        self._url = base_url.rstrip("/") + "/v1/forecast"
 
     def hourly(
         self, points: Sequence[LatLng], first_day: date, last_day: date
@@ -77,7 +78,7 @@ class OpenMeteo:
         self, points: Sequence[LatLng], first_day: date, last_day: date
     ) -> list[HourlySeries]:
         response = self._service.get(
-            URL,
+            self._url,
             {
                 "latitude": ",".join(f"{lat:.4f}" for lat, _ in points),
                 "longitude": ",".join(f"{lng:.4f}" for _, lng in points),

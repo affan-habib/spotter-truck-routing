@@ -36,18 +36,22 @@ def build_providers(transport: httpx.BaseTransport | None = None) -> Providers:
     router: Router
     if settings.TOMTOM_API_KEY:
         tomtom = JsonService(client, "TomTom")
-        geocoder = TomTomGeocoder(tomtom, settings.TOMTOM_API_KEY)
-        router = TomTomRouter(tomtom, settings.TOMTOM_API_KEY)
+        geocoder = TomTomGeocoder(tomtom, settings.TOMTOM_API_KEY, settings.TOMTOM_BASE_URL)
+        router = TomTomRouter(tomtom, settings.TOMTOM_API_KEY, settings.TOMTOM_BASE_URL)
     else:
         geocoder = NominatimGeocoder(
-            JsonService(client, "Nominatim", min_interval=FALLBACK_MIN_INTERVAL_SECONDS)
+            JsonService(client, "Nominatim", min_interval=FALLBACK_MIN_INTERVAL_SECONDS),
+            settings.NOMINATIM_BASE_URL,
         )
         router = OsrmRouter(
-            JsonService(client, "the OSRM demo server", min_interval=FALLBACK_MIN_INTERVAL_SECONDS)
+            JsonService(client, "the OSRM demo server", min_interval=FALLBACK_MIN_INTERVAL_SECONDS),
+            settings.OSRM_BASE_URL,
         )
 
     return Providers(
         geocoder=CachedGeocoder(geocoder, cache),
         router=CachedRouter(router, cache),
-        weather=CachedWeather(OpenMeteo(JsonService(client, "Open-Meteo")), cache),
+        weather=CachedWeather(
+            OpenMeteo(JsonService(client, "Open-Meteo"), settings.OPEN_METEO_BASE_URL), cache
+        ),
     )

@@ -102,6 +102,12 @@ TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
 TRUCK_TARE_WEIGHT_LB = int(os.environ.get("TRUCK_TARE_WEIGHT_LB", "35000"))
 HTTP_USER_AGENT = os.environ.get("HTTP_USER_AGENT", "weather-aware-truck-routing/0.1")
 
+# Provider base URLs. The defaults are the public services; end-to-end tests use a local stub.
+TOMTOM_BASE_URL = os.environ.get("TOMTOM_BASE_URL") or "https://api.tomtom.com"
+OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL") or "https://router.project-osrm.org"
+NOMINATIM_BASE_URL = os.environ.get("NOMINATIM_BASE_URL") or "https://nominatim.openstreetmap.org"
+OPEN_METEO_BASE_URL = os.environ.get("OPEN_METEO_BASE_URL") or "https://api.open-meteo.com"
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

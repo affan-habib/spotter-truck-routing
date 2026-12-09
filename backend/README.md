@@ -73,6 +73,7 @@ variables already set in the environment take precedence. See `.env.example` for
 | `REDIS_URL` | empty | Shared cache. Empty uses process memory. |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans allowed per client address |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, for client addresses |
+| `TOMTOM_BASE_URL`, `OSRM_BASE_URL`, `NOMINATIM_BASE_URL`, `OPEN_METEO_BASE_URL` | the public services | Provider base URLs; the end-to-end tests point them at a local stub |
 
 ## Deploy
 

@@ -9,6 +9,7 @@ from django.core.cache.backends.locmem import LocMemCache
 
 from planning.providers.base import NoRouteFound, PlaceNotFound, ProviderBusy, ProviderError
 from planning.providers.cached import CachedGeocoder, CachedRouter, CachedWeather
+from planning.providers.factory import build_providers
 from planning.providers.http import JsonService, Pacer, build_client
 from planning.providers.nominatim import NominatimGeocoder
 from planning.providers.open_meteo import OpenMeteo
@@ -464,3 +465,45 @@ def test_routes_are_cached_per_departure_hour(cache):
     ask(DEPARTURE + timedelta(hours=1))
 
     assert len(inner.calls) == 2
+
+
+# ---------- Wiring ----------
+
+
+@pytest.mark.parametrize(
+    ("api_key", "prefixes"),
+    [
+        (
+            "test-key",
+            [
+                "http://stub.test/tomtom/search/2/geocode/",
+                "http://stub.test/tomtom/routing/1/calculateRoute/",
+            ],
+        ),
+        ("", ["http://stub.test/nominatim/search?", "http://stub.test/osrm/route/v1/driving/"]),
+    ],
+)
+def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
+    settings.TOMTOM_API_KEY = api_key
+    settings.TOMTOM_BASE_URL = "http://stub.test/tomtom/"
+    settings.NOMINATIM_BASE_URL = "http://stub.test/nominatim"
+    settings.OSRM_BASE_URL = "http://stub.test/osrm/"
+    settings.OPEN_METEO_BASE_URL = "http://stub.test/open-meteo"
+    urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return httpx.Response(404, json={})
+
+    providers = build_providers(httpx.MockTransport(handler))
+    with pytest.raises(ProviderError):
+        providers.geocoder.geocode("Base URL test, ZZ")
+    with pytest.raises(ProviderError):
+        providers.router.routes((10.0, 20.0), (10.5, 20.5), departure=DEPARTURE, gross_weight_lb=1)
+    with pytest.raises(ProviderError):
+        providers.weather.hourly([(10.0, 20.0)], START.date(), START.date())
+
+    expected = [*prefixes, "http://stub.test/open-meteo/v1/forecast?"]
+    assert len(urls) == len(expected)
+    for url, prefix in zip(urls, expected, strict=True):
+        assert url.startswith(prefix), url

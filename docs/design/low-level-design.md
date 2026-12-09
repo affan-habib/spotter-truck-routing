@@ -347,12 +347,16 @@ class WeatherProvider(Protocol):
 | `REDIS_URL` | unset | Unset: local-memory cache |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans per IP address |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, so throttling sees the client's address |
+| `TOMTOM_BASE_URL` | `https://api.tomtom.com` | Provider base URLs. End-to-end tests point them at a local stub. |
+| `OSRM_BASE_URL` | `https://router.project-osrm.org` | |
+| `NOMINATIM_BASE_URL` | `https://nominatim.openstreetmap.org` | |
+| `OPEN_METEO_BASE_URL` | `https://api.open-meteo.com` | |
 
 A local `.env` file is read at start-up; variables already set in the environment win.
 
 ### 3.9 Testing
 
-`uv run pytest` runs 131 tests in about a second, with no network calls.
+`uv run pytest` runs 133 tests in about a second, with no network calls.
 
 | File | What it covers |
 |------|----------------|
@@ -360,6 +364,6 @@ A local `.env` file is read at start-up; variables already set in the environmen
 | `test_geo_and_sampling.py` | Distances, time interpolation, simplification, the point index, checkpoint spacing, ETAs at uneven speeds |
 | `test_summary_and_ranking.py` | Stretch attribution, the mile-weighted average, each criterion deciding alone, invisible differences, ties, reasons |
 | `test_alternatives_and_heatmap.py` | Via points, overlap, distinctness, grid bounds and square cells, the corridor, the 200-cell budget, hourly frames with load rules |
-| `test_providers.py` | Request parameters and parsing for every provider with `httpx.MockTransport`, retries, rate limits, error mapping, caching |
+| `test_providers.py` | Request parameters and parsing for every provider with `httpx.MockTransport`, retries, rate limits, error mapping, caching, configured base URLs |
 | `test_planner.py` | Full plans with in-memory providers: the recommendation, arrival-hour forecasts, the via fallback, notices, the forecast window, the location budget |
 | `test_api.py` | The response contract, validation messages, 422, 502, 503 and 500 responses, throttling, CORS, health |

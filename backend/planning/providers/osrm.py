@@ -18,7 +18,7 @@ from ..domain.models import LatLng, RouteGeometry
 from .base import DataSource, NoRouteFound, ProviderError
 from .http import JsonService
 
-BASE_URL = "https://router.project-osrm.org/route/v1/driving/"
+BASE_URL = "https://router.project-osrm.org"
 NO_ROUTE_CODES = {"NoRoute", "NoSegment"}
 
 
@@ -33,7 +33,7 @@ class OsrmRouter:
 
     def __init__(self, service: JsonService, base_url: str = BASE_URL) -> None:
         self._service = service
-        self._base_url = base_url
+        self._url = base_url.rstrip("/") + "/route/v1/driving/"
 
     def routes(
         self,
@@ -48,7 +48,7 @@ class OsrmRouter:
         stops = [origin, *([via] if via else []), destination]
         path = ";".join(f"{lng:.6f},{lat:.6f}" for lat, lng in stops)
         response = self._service.get(
-            self._base_url + path,
+            self._url + path,
             {
                 # OSRM only offers alternatives between two points.
                 "alternatives": str(alternatives) if alternatives and via is None else "false",

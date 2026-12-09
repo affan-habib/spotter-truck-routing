@@ -28,7 +28,7 @@ class TomTomGeocoder:
     def __init__(self, service: JsonService, api_key: str, base_url: str = BASE_URL) -> None:
         self._service = service
         self._key = api_key
-        self._base_url = base_url
+        self._base_url = base_url.rstrip("/")
 
     def geocode(self, query: str) -> Place:
         response = self._service.get(
@@ -59,7 +59,7 @@ class TomTomRouter:
     def __init__(self, service: JsonService, api_key: str, base_url: str = BASE_URL) -> None:
         self._service = service
         self._key = api_key
-        self._base_url = base_url
+        self._base_url = base_url.rstrip("/")
 
     def routes(
         self,
