@@ -104,7 +104,7 @@ slider never calls the server.
 
 | Attribute | Approach |
 |-----------|----------|
-| **Correctness** | Risk rules and ranking are pure functions with table-driven tests at every threshold. |
+| **Correctness** | Risk rules and ranking are pure functions with table-driven tests at every threshold. Browser tests drive the built app against the real API, with a deterministic provider stub. |
 | **Latency** | Geocoding and weather requests run in parallel, weather is batched (up to 100 locations per request), and provider responses are cached. |
 | **UI performance** | One canvas renders all vectors. Route layers are memoised, so a slider step only redraws the heatmap canvas: 7.6 ms on average (95th percentile 12.7 ms) in the development build. |
 | **Smooth navigation** | Animated "fly to" moves (instant under reduced motion), 0.25 zoom steps, fitting that keeps routes clear of the overlays, and a map that resizes with the layout. |

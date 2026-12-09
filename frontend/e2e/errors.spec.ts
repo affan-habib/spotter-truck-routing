@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+import { failProviderRequests, freshZip, planDefaultTrip, planTrip, routeCards } from "./support/trip";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+});
+
+test("checks the form and focuses the first problem", async ({ page }) => {
+  const origin = page.getByLabel("Origin");
+  const load = page.getByLabel("Load weight (lb)");
+  const departure = page.getByLabel("Departure");
+
+  await origin.fill("");
+  await load.fill("90000");
+  await page.getByRole("button", { name: "Plan routes" }).click();
+  await expect(origin).toBeFocused();
+  await expect(origin).toHaveAccessibleDescription("Enter where the trip starts.");
+  await expect(load).toHaveAccessibleDescription("Enter a load between 1 and 80,000 lb.");
+
+  // A departure that has passed, as in a tab left open for hours.
+  await origin.fill("Denver, CO");
+  await load.fill("36000");
+  const threeHoursAgo = await page.evaluate(() => {
+    const local = new Date(Date.now() - 3 * 3_600_000 - new Date().getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 16);
+  });
+  await departure.fill(threeHoursAgo);
+  await page.getByRole("button", { name: "Plan routes" }).click();
+  await expect(departure).toBeFocused();
+  await expect(departure).toHaveAccessibleDescription("Choose a departure time no more than an hour in the past.");
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("recovers from a provider failure with Try again", async ({ page, request }) => {
+  const origin = `Omaha, NE ${freshZip()}`;
+  await failProviderRequests(request, origin);
+
+  await planTrip(page, { origin, destination: "Kansas City, MO" });
+  const alert = page.getByRole("alert").filter({ hasText: "We couldn't get an answer from TomTom." });
+  await expect(alert).toBeVisible();
+
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^3 routes found\./);
+  await expect(alert).toBeHidden();
+});
+
+test("explains an unknown place, offers no retry and keeps the last plan", async ({ page }) => {
+  await planDefaultTrip(page);
+
+  await planTrip(page, { origin: "Atlantis, ZZ" });
+  const alert = page.getByRole("alert").filter({ hasText: "We couldn't find “Atlantis, ZZ”." });
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(routeCards(page)).toHaveCount(3);
+});

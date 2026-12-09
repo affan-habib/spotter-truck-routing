@@ -200,6 +200,25 @@ Shortcuts are ignored while typing in a field, with Ctrl, Alt or ⌘ held, and w
 open. They can be turned off in the dialog. The other accessibility and layout rules are listed
 in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 
+### Tests
+
+- **Unit tests** (`npm test`, Vitest) cover the API client's messages, retries, cancellation and
+  timeout, trip validation, geometry, the heatmap image and the shortcuts.
+- **End-to-end tests** (`npm run test:e2e`, Playwright) drive the production build in Chromium
+  against the real Django API. `playwright.config.ts` starts three servers on ports that avoid
+  the development ones: a provider stub, the API with its provider base URLs pointing at the
+  stub, and the frontend built into `.next-e2e`.
+- The stub (`e2e/support/provider-stub.mjs`) answers like TomTom and Open-Meteo, computed from
+  each request, so the results do not depend on the date. It places a 30-hour snowstorm on the
+  direct Denver–Chicago route, so the fastest route is not the recommended one and the heatmap
+  changes over the hours. It also serves blank map tiles, and tests can arm it to fail requests.
+- The journeys: a plan with its recommendation and credits; choosing routes by mouse, arrow keys
+  and number keys; the forecast slider, `[`, `]`, Play and the heatmap toggle; showing a
+  checkpoint on the map; the shortcuts dialog and its off switch; form validation, including a
+  departure that has passed; recovery from a provider failure with "Try again"; an unknown
+  place, which offers no retry and keeps the last plan; and the phone layout's views.
+- One test tagged `@live` plans a trip with the real providers. It runs only with `E2E_LIVE=1`.
+
 ---
 
 ## 3. Backend (implemented)

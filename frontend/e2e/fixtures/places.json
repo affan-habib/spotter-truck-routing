@@ -1,0 +1,6 @@
+{
+  "denver, co": { "name": "Denver, CO", "lat": 39.7392, "lon": -104.9903 },
+  "chicago, il": { "name": "Chicago, IL", "lat": 41.8781, "lon": -87.6298 },
+  "omaha, ne": { "name": "Omaha, NE", "lat": 41.2565, "lon": -95.9345 },
+  "kansas city, mo": { "name": "Kansas City, MO", "lat": 39.0997, "lon": -94.5786 }
+}
