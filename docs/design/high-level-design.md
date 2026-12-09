@@ -1,56 +1,66 @@
-# High-Level Design: Weather-Aware Truck Routing
+# High-level design: Weather-Aware Truck Routing
 
-Status: **frontend implemented; backend proposed** (see the [ADRs](../adr/README.md)).
+Status: the frontend is implemented. The backend follows the accepted
+[ADRs](../adr/README.md); the [low-level design](low-level-design.md) marks which parts are
+implemented.
 
 ## 1. Problem
 
-A truck driver enters an origin, a destination, a departure time and a load weight. The
-system returns **three route options**, samples the weather on each route at the time the truck
-is **expected to be there**, rates the risk with the assessment's wind/rain/snow and load rules,
-recommends the safest route (balancing risk and drive time), and shows everything on a map with
-a **0–48 h weather heatmap** of the trip corridor.
+A truck driver enters an origin, a destination, a departure time and a load weight. The system:
 
-Evaluation weights in the brief:
+1. returns up to **three route options**,
+2. checks the weather on each route at the time the truck is **expected to be there**,
+3. rates the risk with the brief's wind, rain, snow and load-weight rules,
+4. recommends the safest route, using travel time to break ties, and
+5. shows everything on a map with a **0–48 hour weather heatmap** of the trip corridor.
 
-| Weight | Area                                         | Where it lives                  |
-|--------|----------------------------------------------|---------------------------------|
-| 40 %   | Routes, weather, risk and recommendation     | Backend domain layer            |
-| 40 %   | UI, map and heatmap smoothness/performance   | Frontend map and heatmap layers |
-| 15 %   | Code quality                                 | Both                            |
-| 5 %    | Documentation and walkthrough                | `docs/`, Loom                   |
+Grading weights in the brief:
+
+| Weight | Area | Where it lives |
+|--------|------|----------------|
+| 40 % | Routes, weather, risk and the recommendation | Backend domain layer |
+| 40 % | UI, map and heatmap smoothness and performance | Frontend map, heatmap and layout |
+| 15 % | Code quality | Both |
+| 5 % | Documentation and walkthrough | `docs/`, Loom video |
 
 ## 2. Goals and non-goals
 
 **Goals**
-- Correct, explainable risk: every checkpoint lists the rules that fired.
-- Deterministic recommendation following the brief's order of preference.
+
+- Correct, explainable risk: every checkpoint lists the rules that raised its level.
+- A deterministic recommendation that follows the brief's order of preference.
 - A map that stays smooth while the forecast slider moves.
-- Clear loading, error and empty states. Clear errors when an upstream provider fails.
+- Clear loading, error and empty states, including readable errors when a provider fails.
+- Usable with the keyboard alone, with a screen reader and on a phone.
 
 **Non-goals**
-- Building a routing engine or a weather model (third-party APIs are allowed).
-- User accounts, saved trips, or live re-routing while driving.
-- Mobile apps. The web UI is responsive but desktop-first.
+
+- Building a routing engine or a weather model. Third-party APIs are allowed and used.
+- User accounts, saved trips or live re-routing while driving.
+- Native mobile apps. The web app is responsive instead.
 
 ## 3. System context
 
 ```mermaid
 flowchart LR
   Driver((Driver)) -->|browser| FE[Next.js frontend]
-  FE -->|POST /api/routes/plan/| BE[Django planning API]
-  BE -->|geocode + 3 HGV routes| ORS[OpenRouteService]
-  BE -->|hourly forecast, many points per call| OM[Open-Meteo]
-  BE <-->|forecast + route cache| Cache[(Redis / Django cache)]
-  FE -->|map tiles| OSM[OpenStreetMap tiles]
+  FE -->|POST /api/routes/plan/| API[Django planning API]
+  FE -->|map tiles| Tiles[Tile server]
+  API -->|geocoding and truck routes| TomTom[TomTom APIs]
+  API -.->|development only, no key| OSM[OSRM demo server and Nominatim]
+  API -->|hourly forecasts, many locations per request| OM[Open-Meteo]
+  API <-->|provider responses| Cache[(Django cache)]
 ```
 
-| Component              | Responsibility                                                                 |
-|------------------------|---------------------------------------------------------------------------------|
-| **Next.js frontend**   | Trip form, route list, Leaflet map, risk-coloured routes, checkpoints, heatmap |
-| **Django planning API**| Validate input, orchestrate providers, sample checkpoints, score risk, rank    |
-| **OpenRouteService**   | Geocoding and `driving-hgv` directions with alternatives ([ADR-0003](../adr/0003-routing-and-geocoding-provider.md)) |
-| **Open-Meteo**         | Hourly wind, rain and snowfall forecast up to 16 days, no key ([ADR-0004](../adr/0004-weather-provider.md)) |
-| **Cache**              | Avoids repeat provider calls for the same rounded location and hour          |
+| Component | Responsibility |
+|-----------|----------------|
+| **Next.js frontend** | Trip form, ranked route cards, checkpoint table, Leaflet map, heatmap overlay, forecast slider, keyboard shortcuts |
+| **Django planning API** | Validates input, calls the providers, places checkpoints, estimates arrival times, classifies risk, ranks routes and builds the heatmap |
+| **TomTom** | Geocoding and truck-aware routes with alternatives ([ADR-0004](../adr/0004-routing-and-geocoding-providers.md)) |
+| **OSRM demo server and Nominatim** | Keyless car routing and geocoding for local development, used only without a TomTom key |
+| **Open-Meteo** | Hourly wind, rain, snow and temperature forecasts, no key ([ADR-0005](../adr/0005-weather-forecast-provider.md)) |
+| **Cache** | Avoids repeat provider calls for the same place, route or forecast |
+| **Tile server** | Basemap tiles. openstreetmap.org for development, a keyed provider in production |
 
 ## 4. Main flow
 
@@ -59,64 +69,74 @@ sequenceDiagram
   participant U as Driver
   participant F as Frontend
   participant A as Django API
-  participant R as OpenRouteService
+  participant R as Routing and geocoding
   participant W as Open-Meteo
   U->>F: origin, destination, departure, load, interval
   F->>A: POST /api/routes/plan/
-  A->>R: geocode origin + destination (parallel)
-  A->>R: directions driving-hgv, 3 alternatives
-  A->>A: sample checkpoints every 10/25/50 mi, compute ETA at each
-  A->>W: hourly forecast for all checkpoints + corridor grid (batched, parallel)
-  A->>A: pick forecast hour at each ETA → classify risk → summarise → rank
-  A-->>F: routes, checkpoints, summaries, recommendation, heatmap frames
-  F->>U: map + route cards; slider swaps heatmap frames locally
+  A->>R: geocode origin and destination
+  A->>R: truck routes with alternatives (plus via-point requests if fewer than 3)
+  A->>A: place checkpoints every 10, 25 or 50 miles and estimate each ETA
+  A->>W: hourly forecasts for checkpoints and corridor cells (batched, in parallel)
+  A->>A: weather at each ETA, classify risk, summarise, rank, build the heatmap
+  A-->>F: routes, checkpoints, summaries, recommendation, 49 heatmap frames
+  F->>U: map and route cards; the slider swaps heatmap frames locally
 ```
 
 The whole plan, including all 49 heatmap frames, comes back in **one response**. Moving the
 slider never calls the server.
 
-## 5. Key design decisions
+## 5. Key decisions
 
 | Decision | Choice | ADR |
 |----------|--------|-----|
-| Frontend framework and map | Next.js (React) + Leaflet canvas renderer + `leaflet.heat` | [0001](../adr/0001-frontend-nextjs-and-leaflet.md) |
-| Backend shape | Stateless Django + DRF API, async provider calls, no database writes | [0002](../adr/0002-stateless-django-planning-api.md) |
-| Routing and geocoding | OpenRouteService `driving-hgv` | [0003](../adr/0003-routing-and-geocoding-provider.md) |
-| Weather | Open-Meteo hourly forecast | [0004](../adr/0004-weather-provider.md) |
-| Risk and recommendation | Pure-Python rules engine; interpretation of brief edge cases | [0005](../adr/0005-risk-and-recommendation-rules.md) |
-| Heatmap | Server-computed corridor grid, 49 hourly frames, client frame swap | [0006](../adr/0006-corridor-heatmap.md) |
-| Working before the backend | In-browser demo data source behind the same contract | [0007](../adr/0007-frontend-demo-data-source.md) |
+| Frontend framework | Next.js (React), App Router | [0001](../adr/0001-nextjs-frontend.md) |
+| Map | Leaflet with one canvas renderer and configurable tiles | [0002](../adr/0002-leaflet-map-and-tiles.md) |
+| Backend shape | Stateless Django REST framework API, provider calls in a small thread pool | [0003](../adr/0003-stateless-django-api.md) |
+| Routing and geocoding | TomTom (truck), with a keyless OSRM and Nominatim fallback for development | [0004](../adr/0004-routing-and-geocoding-providers.md) |
+| Weather | Open-Meteo hourly forecasts within a per-plan location budget | [0005](../adr/0005-weather-forecast-provider.md) |
+| Risk classification | The brief's thresholds; shared boundaries go to the higher level | [0006](../adr/0006-risk-classification.md) |
+| Ranking | No Travel, Severe and High miles, then average risk, then travel time | [0007](../adr/0007-route-ranking.md) |
+| Heatmap | Risk-level grid for 49 hours, drawn as one canvas image | [0008](../adr/0008-corridor-heatmap.md) |
+| Working before the backend | Temporary in-browser demo data, removed once the API is connected | [0009](../adr/0009-frontend-demo-data.md) |
+| Accessibility and layout | ARIA patterns, a text alternative for the map, optional shortcuts, one responsive layout | [0010](../adr/0010-accessibility-and-responsive-layout.md) |
 
 ## 6. Quality attributes
 
 | Attribute | Approach |
 |-----------|----------|
-| **Correctness** | Risk rules and ranking are pure functions with table-driven unit tests at every threshold boundary. |
-| **Latency** | Geocoding runs in parallel; weather is batched (many coordinates per Open-Meteo call) and fetched concurrently; forecasts are cached by rounded location and hour. Target: under 3 s p50 for a 1,000-mile trip when the cache is cold (to be measured). |
-| **UI performance** | Canvas renderer for vectors. The route layers are memoised so a slider tick touches only the heat layer (`setLatLngs`). Heat frames are precomputed once per plan. |
-| **Resilience** | Provider timeouts (10 s) and one retry on 5xx or 429. If a provider fails, the API returns 502 with a readable `detail`. If ORS returns fewer than 3 routes, waypoint-forced alternatives fill the gap ([ADR-0003](../adr/0003-routing-and-geocoding-provider.md)). |
-| **Security** | Provider API keys exist only on the server (env vars). CORS is restricted to the frontend origin. Input is validated by serializers. Requests are throttled per IP. |
-| **Explainability** | Each checkpoint carries `risk_reasons`, and the response carries `recommendation_reason`. |
+| **Correctness** | Risk rules and ranking are pure functions with table-driven tests at every threshold. |
+| **Latency** | Geocoding and weather requests run in parallel, weather is batched (up to 100 locations per request), and provider responses are cached. |
+| **UI performance** | One canvas renders all vectors. Route layers are memoised, so a slider step only redraws the heatmap canvas: 7.6 ms on average (95th percentile 12.7 ms) in the development build. |
+| **Smooth navigation** | Animated "fly to" moves (instant under reduced motion), 0.25 zoom steps, fitting that keeps routes clear of the overlays, and a map that resizes with the layout. |
+| **Resilience** | Provider timeouts and one retry. Readable 422, 502 and 503 errors. The last good plan stays on screen while a new one loads or fails, and "Try again" repeats the request. |
+| **Security** | Provider keys exist only on the server. CORS allows only the frontend's origin. Input is validated, and requests are throttled per IP address. |
+| **Accessibility** | Keyboard operation, screen reader support, optional single-key shortcuts and a phone layout ([ADR-0010](../adr/0010-accessibility-and-responsive-layout.md)). |
+| **Explainability** | Each checkpoint carries `risk_reasons`, and each plan carries a `recommendation_reason`. |
 
-## 7. Deployment (proposed)
+## 7. Deployment
 
 ```mermaid
 flowchart LR
-  Browser --> Vercel[Vercel: Next.js static/edge]
-  Browser --> Render[Render / Fly.io: Django on uvicorn]
-  Render --> Redis[(Managed Redis)]
-  Render --> ORS & OM[Open-Meteo]
+  Browser --> Vercel[Vercel: Next.js]
+  Browser --> Host[Render or Fly.io: Django under gunicorn]
+  Host --> TomTom[TomTom]
+  Host --> OM[Open-Meteo]
+  Host -.-> Redis[(Redis, optional)]
 ```
 
-- Frontend: Vercel, with `NEXT_PUBLIC_API_URL` set to the API.
-- Backend: one container running `uvicorn config.asgi:application`, with `ORS_API_KEY`, `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` in its environment.
-- No database is needed for planning. Django's default SQLite is enough for the framework itself.
+- **Frontend:** Vercel, with `NEXT_PUBLIC_API_URL` pointing at the API and a keyed tile
+  provider in `NEXT_PUBLIC_MAP_TILE_URL`.
+- **Backend:** one container running gunicorn with threads, configured with `TOMTOM_API_KEY`,
+  `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS`. Set `REDIS_URL` when
+  running more than one instance.
+- **Database:** none for planning. Django's default SQLite covers the framework's own needs.
 
 ## 8. Risks and open questions
 
 | Risk | Mitigation |
 |------|------------|
-| ORS free tier limits (directions per day and per minute). Alternative routes may be capped on long trips. | Cache routes by request. Spike to check ORS limits before backend work starts. Waypoint-forced alternatives as a fallback. |
-| The Open-Meteo free API is for non-commercial use. | Acceptable for the assessment. Swap the provider behind the `WeatherProvider` interface for production. |
-| Forecasts only reach 16 days ahead. Hourly precision falls off with lead time. | Reject departures past the horizon with a clear message. Show the forecast hour each checkpoint uses. |
-| The brief leaves edges open (bucket boundaries, how miles are attributed, where No Travel ranks). | Documented interpretations in [ADR-0005](../adr/0005-risk-and-recommendation-rules.md). |
+| Free-tier quotas: TomTom 2,500 requests a day, Open-Meteo about 25 to 40 uncached plans a day | Caching, a per-plan location budget and per-IP throttling. Paid plans for production. See [third-party services](third-party-services.md). |
+| The free Open-Meteo API is for non-commercial use only | Acceptable for the assessment. Production uses the commercial plan or another `WeatherProvider`. |
+| The development fallback returns car routes and has no availability guarantee | Used only without a TomTom key, and labelled in the UI. |
+| Forecast accuracy falls with lead time | Departures are limited to seven days ahead, and each checkpoint shows the time its forecast applies to. |
+| The brief leaves edge cases open | Interpretations are recorded in [ADR-0006](../adr/0006-risk-classification.md) and [ADR-0007](../adr/0007-route-ranking.md). |

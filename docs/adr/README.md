@@ -1,16 +1,38 @@
-# Architecture Decision Records
+# Architecture decision records
 
-Each ADR records one decision: its context, the options considered, the choice, and the consequences.
-**Proposed** ADRs are waiting for review before backend work starts.
+An architecture decision record (ADR) captures one significant decision: the problem, the
+options considered, the choice and its consequences. These ADRs follow
+[MADR 4](https://adr.github.io/madr/) (Markdown Architectural Decision Records). Start new ones
+from [template.md](template.md).
 
-| ADR | Title | Status |
-|-----|-------|--------|
-| [0001](0001-frontend-nextjs-and-leaflet.md) | Next.js (React) frontend with Leaflet | Accepted |
-| [0002](0002-stateless-django-planning-api.md) | Stateless Django planning API | Proposed |
-| [0003](0003-routing-and-geocoding-provider.md) | OpenRouteService for routing and geocoding | Proposed |
-| [0004](0004-weather-provider.md) | Open-Meteo for hourly forecasts | Proposed |
-| [0005](0005-risk-and-recommendation-rules.md) | Interpreting the risk and recommendation rules | Proposed |
-| [0006](0006-corridor-heatmap.md) | Server-computed corridor heatmap with client frame swap | Accepted (frontend) / Proposed (backend) |
-| [0007](0007-frontend-demo-data-source.md) | Frontend demo data source until the API exists | Accepted (temporary) |
+## Index
 
-Template: Context → Options → Decision → Consequences.
+| ADR | Decision | Status |
+|-----|----------|--------|
+| [0001](0001-nextjs-frontend.md) | Next.js (React) for the frontend | Accepted |
+| [0002](0002-leaflet-map-and-tiles.md) | Leaflet with a canvas renderer and configurable tiles | Accepted |
+| [0003](0003-stateless-django-api.md) | A stateless Django REST API | Accepted |
+| [0004](0004-routing-and-geocoding-providers.md) | TomTom for truck routing and geocoding, with a keyless development fallback | Accepted |
+| [0005](0005-weather-forecast-provider.md) | Open-Meteo hourly forecasts within a per-plan location budget | Accepted |
+| [0006](0006-risk-classification.md) | Risk classification rules | Accepted |
+| [0007](0007-route-ranking.md) | Route ranking and the recommendation | Accepted |
+| [0008](0008-corridor-heatmap.md) | Corridor heatmap as a risk-level grid on a canvas overlay | Accepted |
+| [0009](0009-frontend-demo-data.md) | Demo data in the frontend until the API exists | Accepted (temporary) |
+| [0010](0010-accessibility-and-responsive-layout.md) | Accessibility, keyboard shortcuts and responsive layout | Accepted |
+
+## Process
+
+- **Statuses:** Proposed, then Accepted or Rejected. Later an ADR can become Deprecated, or
+  "Superseded by ADR-NNNN".
+- **One decision per file,** named `NNNN-short-title.md` with the next free number.
+- **Accepted ADRs are not rewritten.** When a decision changes, add a new ADR that supersedes
+  the old one and update both statuses. Fixing typos and links is fine.
+- **Every ADR says how it is confirmed** (tests, review checks or measurements), so it stays
+  verifiable.
+
+## History
+
+On 2026-12-10, during their first review, the ADRs were restructured into MADR format,
+renumbered and accepted by Affan Habib. Old to new numbers: 0001 → 0001 and 0002,
+0002 → 0003, 0003 → 0004, 0004 → 0005, 0005 → 0006 and 0007, 0006 → 0008, 0007 → 0009.
+ADR-0010 is new.
