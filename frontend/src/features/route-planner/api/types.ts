@@ -91,6 +91,13 @@ export interface Heatmap {
   levels: (RiskLevelIndex | null)[][];
 }
 
+/** A service whose data appears in the plan, listed for attribution. */
+export interface DataSource {
+  role: "routing" | "geocoding" | "weather";
+  name: string;
+  url: string;
+}
+
 export interface PlanResponse {
   origin: Place;
   destination: Place;
@@ -101,11 +108,7 @@ export interface PlanResponse {
   recommended_route_id: string;
   recommendation_reason: string;
   heatmap: Heatmap;
-}
-
-export type PlanSource = "api" | "demo";
-
-export interface PlanResult {
-  plan: PlanResponse;
-  source: PlanSource;
+  data_sources: DataSource[];
+  /** Plain-language notes to show with the results, e.g. that fewer than three routes exist. */
+  notices: string[];
 }

@@ -17,7 +17,7 @@ from [template.md](template.md).
 | [0006](0006-risk-classification.md) | Risk classification rules | Accepted |
 | [0007](0007-route-ranking.md) | Route ranking and the recommendation | Accepted |
 | [0008](0008-corridor-heatmap.md) | Corridor heatmap as a risk-level grid on a canvas overlay | Accepted |
-| [0009](0009-frontend-demo-data.md) | Demo data in the frontend until the API exists | Accepted (temporary) |
+| [0009](0009-frontend-demo-data.md) | Demo data in the frontend until the API exists | Deprecated: removed when the API was connected |
 | [0010](0010-accessibility-and-responsive-layout.md) | Accessibility, keyboard shortcuts and responsive layout | Accepted |
 
 ## Process

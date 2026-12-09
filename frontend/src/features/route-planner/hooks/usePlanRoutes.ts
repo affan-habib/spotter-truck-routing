@@ -3,17 +3,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { planRoutes } from "../api/client";
 import { PlanError } from "../api/errors";
-import type { PlanRequest, PlanResult } from "../api/types";
+import type { PlanRequest, PlanResponse } from "../api/types";
+
+/** A failed plan: the message to show, and whether sending the same trip again can help. */
+export interface PlanFailure {
+  message: string;
+  retryable: boolean;
+}
 
 /**
  * Owns the in-flight planning request. A new submission aborts the previous one, a late
- * response from an aborted request is ignored, and the last good result stays visible
+ * response from an aborted request is ignored, and the last good plan stays visible
  * while a new plan loads or if it fails.
  */
 export function usePlanRoutes() {
-  const [result, setResult] = useState<PlanResult | null>(null);
+  const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PlanFailure | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const lastRequestRef = useRef<PlanRequest | null>(null);
 
@@ -29,10 +35,14 @@ export function usePlanRoutes() {
     try {
       const next = await planRoutes(req, controller.signal);
       if (controller.signal.aborted) return;
-      setResult(next);
+      setPlan(next);
     } catch (e) {
       if (controller.signal.aborted) return;
-      setError(e instanceof PlanError ? e.message : "Something went wrong while planning routes.");
+      setError(
+        e instanceof PlanError
+          ? { message: e.message, retryable: e.retryable }
+          : { message: "Something went wrong while planning routes.", retryable: true },
+      );
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -46,5 +56,5 @@ export function usePlanRoutes() {
     if (lastRequestRef.current) void submit(lastRequestRef.current);
   }, [submit]);
 
-  return { result, pending, error, submit, retry };
+  return { plan, pending, error, submit, retry };
 }

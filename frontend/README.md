@@ -2,11 +2,13 @@
 
 ```bash
 npm install
-cp .env.example .env.local   # optional: set NEXT_PUBLIC_API_URL to use the Django API
-npm run dev
+npm run dev          # http://localhost:3000
 ```
 
-Without `NEXT_PUBLIC_API_URL` the app runs on **simulated demo data** (a banner says so).
+The app plans every trip through the Django API, so start the [backend](../backend/README.md)
+first. The development server calls `http://localhost:8000/api`. Production builds need
+`NEXT_PUBLIC_API_URL` (see `.env.example`); it is fixed at build time, so set it before
+`npm run build`.
 
 | Script              | Purpose                              |
 |---------------------|--------------------------------------|

@@ -1,7 +1,7 @@
 # Low-level design: Weather-Aware Truck Routing
 
-Companion to the [high-level design](high-level-design.md). Each section says whether it
-describes code that is **implemented** or the **accepted design** still being implemented.
+Companion to the [high-level design](high-level-design.md). It describes the implemented code:
+the API contract (section 1), the frontend (section 2) and the backend (section 3).
 
 ---
 
@@ -105,16 +105,16 @@ frontend/src/
   features/route-planner/
     api/
       types.ts                wire contract (section 1)
-      client.ts               planRoutes(): fetch, readable PlanError messages
-      errors.ts               PlanError
-      demo/                   temporary demo generator (ADR-0009), removed when the API is connected
+      client.ts               planRoutes(): POST to the API, 60 s timeout, readable PlanError messages
+      errors.ts               PlanError, which says whether sending the same trip again can help
     hooks/
       usePlanRoutes.ts        owns the in-flight request: abort, late-response guard, retry
       useForecastPlayback.ts  owns the play timer
       useKeyboardShortcuts.ts document key listener; the shortcuts on/off preference
     components/
       RoutePlanner.tsx        page layout and state, shortcut handlers, live status
-      PlannerForm.tsx         trip form, per-field validation
+      PlannerForm.tsx         trip form; shows each field's error and focuses the first one
+      PlanNotes.tsx           the API's notices and the data-source credits
       RouteList.tsx           ranked route cards (radio group)
       CheckpointTable.tsx     every checkpoint as text, with "show on map"
       RouteSwitcher.tsx       compact route picker over the map on small screens
@@ -129,15 +129,34 @@ frontend/src/
       segments.ts             splits a route into risk-coloured pieces
       heatmapImage.ts         heatmap levels to RGBA pixels
       shortcuts.ts            shortcut list and the typing-target filter
+      tripForm.ts             trip validation with the API's limits
       radioGroup.ts           arrow-key handling for radio groups
       format.ts, motion.ts    formatting; reduced-motion helpers
 ```
+
+Unit tests (`*.test.ts`) sit beside the code they test.
+
+### Talking to the API
+
+- The API address comes from `NEXT_PUBLIC_API_URL`, which is fixed at build time. The
+  development server falls back to `http://localhost:8000/api`; a production build without it
+  says that the site is not connected.
+- The form checks each field before sending, with the API's limits: both places, two different
+  places, a departure from an hour ago to seven days ahead, and a load of 1 to 80,000 lb. This
+  also catches a tab left open for hours, whose departure time has passed.
+- A plan that takes over 60 seconds is abandoned with a message. Cancelling a plan by
+  submitting a new one shows no error.
+- The API's `detail` message is shown as it is. "Try again" appears only when sending the same
+  trip again can help: a network failure, a timeout, a 429 or a 5xx. After a 400 or 422 the
+  trip itself has to change.
+- The API's `notices` appear above the route cards, and its `data_sources` are credited below
+  them, as Open-Meteo's CC BY 4.0 licence and OpenStreetMap's attribution require.
 
 ### State ownership
 
 | State | Owner | Notes |
 |-------|-------|-------|
-| Request lifecycle (`result`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads or fails. `retry()` repeats the last request. The request is aborted on unmount. |
+| Request lifecycle (`plan`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads or fails. `error` holds the message and whether a retry can help; `retry()` repeats the last request. The request is aborted on unmount. |
 | Selected route | `RoutePlanner` | Stored together with its plan, so a new plan selects its recommended route without an effect. |
 | Map view requests ("fit routes", "show checkpoint") | `RoutePlanner` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
 | Forecast hour, heatmap visibility | `RoutePlanner` | Reset to hour 0 on each submit. Hiding the heatmap stops playback. |

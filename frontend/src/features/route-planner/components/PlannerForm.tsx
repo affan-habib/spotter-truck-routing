@@ -2,15 +2,9 @@
 
 import { use, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { browser } from "react-dom";
-import { isDemoMode } from "../api/client";
-import { DEMO_CITIES } from "../api/demo/cities";
 import { SAMPLE_INTERVALS, type PlanRequest, type SampleInterval } from "../api/types";
 import { nextHourLocalInput } from "../lib/format";
-
-const MAX_LOAD_LB = 80000;
-
-type Field = "origin" | "destination" | "departure" | "load";
-type FieldErrors = Partial<Record<Field, string>>;
+import { MAX_LOAD_LB, validateTrip, type TripErrors, type TripField } from "../lib/tripForm";
 
 interface Props {
   pending: boolean;
@@ -35,25 +29,12 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
   const [departure, setDeparture] = useState(() => nextHourLocalInput());
   const [load, setLoad] = useState("36000");
   const [interval, setSampleInterval] = useState<SampleInterval>(25);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const fieldRefs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({});
-
-  function validate(): FieldErrors {
-    const next: FieldErrors = {};
-    const loadLb = Number(load);
-    if (!origin.trim()) next.origin = "Enter where the trip starts.";
-    if (!destination.trim()) next.destination = "Enter where the trip ends.";
-    else if (origin.trim().toLowerCase() === destination.trim().toLowerCase())
-      next.destination = "Choose a destination different from the origin.";
-    if (Number.isNaN(new Date(departure).getTime())) next.departure = "Choose a departure date and time.";
-    if (!Number.isFinite(loadLb) || loadLb <= 0 || loadLb > MAX_LOAD_LB)
-      next.load = `Enter a load between 1 and ${MAX_LOAD_LB.toLocaleString("en-US")} lb.`;
-    return next;
-  }
+  const [errors, setErrors] = useState<TripErrors>({});
+  const fieldRefs = useRef<Partial<Record<TripField, HTMLInputElement | null>>>({});
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const next = validate();
+    const next = validateTrip({ origin, destination, departure, load });
     setErrors(next);
     const firstInvalid = (["origin", "destination", "departure", "load"] as const).find((f) => next[f]);
     if (firstInvalid) {
@@ -70,21 +51,20 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
   }
 
   /** Editing a field clears its error; the next submit validates again. */
-  function edit(field: Field, set: (value: string) => void) {
+  function edit(field: TripField, set: (value: string) => void) {
     return (e: ChangeEvent<HTMLInputElement>) => {
       set(e.target.value);
       if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
     };
   }
 
-  const listId = isDemoMode ? `${id}-cities` : undefined;
-  const fieldProps = (field: Field) => ({
+  const fieldProps = (field: TripField) => ({
     id: `${id}-${field}`,
     "aria-invalid": errors[field] ? true : undefined,
     "aria-describedby": errors[field] ? `${id}-${field}-error` : undefined,
     className: inputClass,
   });
-  const errorText = (field: Field) =>
+  const errorText = (field: TripField) =>
     errors[field] && (
       <p id={`${id}-${field}-error`} className="mt-1 text-xs font-normal text-red-700">{errors[field]}</p>
     );
@@ -92,17 +72,10 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-3" noValidate aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Trip details</h2>
-      {isDemoMode && (
-        <datalist id={listId}>
-          {DEMO_CITIES.map((c) => (
-            <option key={c.name} value={c.name} />
-          ))}
-        </datalist>
-      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-medium text-slate-700">
           Origin
-          <input {...fieldProps("origin")} list={listId} value={origin} autoComplete="off" required
+          <input {...fieldProps("origin")} value={origin} autoComplete="off" required
             onChange={edit("origin", setOrigin)}
             ref={(el) => {
               fieldRefs.current.origin = el;
@@ -112,7 +85,7 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
         </label>
         <label className="block text-xs font-medium text-slate-700">
           Destination
-          <input {...fieldProps("destination")} list={listId} value={destination} autoComplete="off" required
+          <input {...fieldProps("destination")} value={destination} autoComplete="off" required
             onChange={edit("destination", setDestination)}
             ref={(el) => { fieldRefs.current.destination = el; }} />
           {errorText("destination")}

@@ -2,12 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
-import { isDemoMode } from "../api/client";
 import type { PlanRequest, PlanResponse } from "../api/types";
 import { useForecastPlayback } from "../hooks/useForecastPlayback";
 import { useKeyboardShortcuts, useShortcutsEnabled, type ShortcutHandlers } from "../hooks/useKeyboardShortcuts";
 import { usePlanRoutes } from "../hooks/usePlanRoutes";
 import { ForecastPanel } from "./ForecastPanel";
+import { DataSources, PlanNotices } from "./PlanNotes";
 import { PlannerForm, PlannerFormSkeleton } from "./PlannerForm";
 import type { MapInsets, MapViewRequest } from "./RouteMap";
 import { RouteList } from "./RouteList";
@@ -38,8 +38,7 @@ const isCompactLayout = () => window.matchMedia(COMPACT_LAYOUT).matches;
 const getMap = () => document.getElementById(MAP_ID);
 
 export function RoutePlanner() {
-  const { result, pending, error, submit, retry } = usePlanRoutes();
-  const plan = result?.plan ?? null;
+  const { plan, pending, error, submit, retry } = usePlanRoutes();
 
   // Selection and map requests are stored with the plan they belong to: a new plan falls back
   // to its recommendation and never replays a request made for an earlier plan.
@@ -197,29 +196,28 @@ export function RoutePlanner() {
           className={`relative col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 lg:border-r lg:border-slate-200
             ${panel === "map" ? "max-lg:invisible" : ""}`}>
           <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-5 lg:max-w-none">
-            {isDemoMode && (
-              <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                Demo data: the backend is not connected, so routes and weather are simulated.
-              </p>
-            )}
             <Suspense fallback={<PlannerFormSkeleton />}>
               <PlannerForm pending={pending} onSubmit={handleSubmit} originRef={setOriginInput} />
             </Suspense>
             {error && (
               <div role="alert" className="flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                <p>{error}</p>
-                <button type="button" onClick={retry}
-                  className="min-h-8 shrink-0 rounded-md border border-red-300 bg-white px-2.5 text-xs font-medium text-red-800 hover:bg-red-100
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600">
-                  Try again
-                </button>
+                <p>{error.message}</p>
+                {error.retryable && (
+                  <button type="button" onClick={retry}
+                    className="min-h-8 shrink-0 rounded-md border border-red-300 bg-white px-2.5 text-xs font-medium text-red-800 hover:bg-red-100
+                      focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600">
+                    Try again
+                  </button>
+                )}
               </div>
             )}
             {plan && selectedId ? (
-              <div className={pending ? "opacity-60 transition-opacity" : undefined}>
+              <div className={`space-y-3 ${pending ? "opacity-60 transition-opacity" : ""}`}>
+                <PlanNotices notices={plan.notices} />
                 <RouteList routes={plan.routes} recommendedId={plan.recommended_route_id}
                   recommendationReason={plan.recommendation_reason} selectedId={selectedId} onSelect={select}
                   onShowCheckpoint={showCheckpoint} onShowMap={showMap} />
+                <DataSources sources={plan.data_sources} />
               </div>
             ) : pending ? (
               <ResultsSkeleton />

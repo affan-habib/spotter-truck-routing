@@ -1,8 +1,8 @@
 # High-level design: Weather-Aware Truck Routing
 
-Status: the frontend is implemented. The backend follows the accepted
-[ADRs](../adr/README.md); the [low-level design](low-level-design.md) marks which parts are
-implemented.
+Status: implemented. The frontend plans every trip through the Django API, which follows the
+accepted [ADRs](../adr/README.md). The [low-level design](low-level-design.md) describes the
+code.
 
 ## 1. Problem
 
@@ -97,7 +97,7 @@ slider never calls the server.
 | Risk classification | The brief's thresholds; shared boundaries go to the higher level | [0006](../adr/0006-risk-classification.md) |
 | Ranking | No Travel, Severe and High miles, then average risk, then travel time | [0007](../adr/0007-route-ranking.md) |
 | Heatmap | Risk-level grid for 49 hours, drawn as one canvas image | [0008](../adr/0008-corridor-heatmap.md) |
-| Working before the backend | Temporary in-browser demo data, removed once the API is connected | [0009](../adr/0009-frontend-demo-data.md) |
+| Working before the backend | Temporary in-browser demo data, removed when the API was connected (deprecated) | [0009](../adr/0009-frontend-demo-data.md) |
 | Accessibility and layout | ARIA patterns, a text alternative for the map, optional shortcuts, one responsive layout | [0010](../adr/0010-accessibility-and-responsive-layout.md) |
 
 ## 6. Quality attributes
@@ -108,7 +108,7 @@ slider never calls the server.
 | **Latency** | Geocoding and weather requests run in parallel, weather is batched (up to 100 locations per request), and provider responses are cached. |
 | **UI performance** | One canvas renders all vectors. Route layers are memoised, so a slider step only redraws the heatmap canvas: 7.6 ms on average (95th percentile 12.7 ms) in the development build. |
 | **Smooth navigation** | Animated "fly to" moves (instant under reduced motion), 0.25 zoom steps, fitting that keeps routes clear of the overlays, and a map that resizes with the layout. |
-| **Resilience** | Provider timeouts and one retry. Readable 422, 502 and 503 errors. The last good plan stays on screen while a new one loads or fails, and "Try again" repeats the request. |
+| **Resilience** | Provider timeouts and one retry. Readable 422, 502 and 503 errors. The last good plan stays on screen while a new one loads or fails. "Try again" repeats the request when a retry can help: after a network failure, a timeout or a busy or failing service. |
 | **Security** | Provider keys exist only on the server. CORS allows only the frontend's origin. Input is validated, and requests are throttled per IP address. |
 | **Accessibility** | Keyboard operation, screen reader support, optional single-key shortcuts and a phone layout ([ADR-0010](../adr/0010-accessibility-and-responsive-layout.md)). |
 | **Explainability** | Each checkpoint carries `risk_reasons`, and each plan carries a `recommendation_reason`. |

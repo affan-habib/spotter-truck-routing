@@ -1,19 +1,32 @@
 import { PlanError } from "./errors";
-import type { PlanRequest, PlanResponse, PlanResult } from "./types";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-
-export const isDemoMode = !API_URL;
+import type { PlanRequest, PlanResponse } from "./types";
 
 /**
- * Plans three route options. Without NEXT_PUBLIC_API_URL it uses the in-browser demo
- * generator (loaded on demand so it never ships in API-backed builds' first load).
+ * Base URL of the planning API, such as https://api.example.com/api. Development falls back to
+ * the local Django server, so the app works without any configuration.
  */
-export async function planRoutes(req: PlanRequest, signal?: AbortSignal): Promise<PlanResult> {
+export const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === "development" ? "http://localhost:8000/api" : "")
+).replace(/\/$/, "");
+
+/** A first plan on the keyless development services can take several seconds. */
+export const PLAN_TIMEOUT_MS = 60_000;
+
+/** Plans up to three routes, rated for weather risk, through the Django API. */
+export async function planRoutes(req: PlanRequest, signal?: AbortSignal): Promise<PlanResponse> {
   if (!API_URL) {
-    const { demoPlan } = await import("./demo");
-    return { plan: await demoPlan(req, signal), source: "demo" };
+    throw new PlanError("This site is not connected to the planning service (NEXT_PUBLIC_API_URL is not set).", {
+      retryable: false,
+    });
   }
+
+  const timeout = AbortSignal.timeout(PLAN_TIMEOUT_MS);
+  const failure = (e: unknown, otherwise: string) => {
+    if (signal?.aborted) return e; // the caller cancelled: not an error to show
+    if (timeout.aborted) return new PlanError("Planning took too long. Try again in a moment.");
+    return new PlanError(otherwise);
+  };
 
   let res: Response;
   try {
@@ -21,23 +34,29 @@ export async function planRoutes(req: PlanRequest, signal?: AbortSignal): Promis
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(req),
-      signal,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (e) {
-    if (signal?.aborted) throw e;
-    throw new PlanError("Could not reach the routing service. Check your connection and try again.");
+    throw failure(e, "Could not reach the planning service. Check your connection and try again.");
+  }
+
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch (e) {
+    if (res.ok || signal?.aborted || timeout.aborted) {
+      throw failure(e, "The planning service sent an unreadable answer. Try again.");
+    }
+    body = null; // an error page that is not JSON; the status still explains it below
   }
 
   if (!res.ok) {
-    let detail: string | undefined;
-    try {
-      const body = (await res.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
-    } catch {
-      // non-JSON error body; fall through to the generic message
-    }
-    throw new PlanError(detail ?? `The routing service returned an error (${res.status}).`);
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    // A busy or failing service may answer next time; a rejected trip must be changed first.
+    throw new PlanError(
+      typeof detail === "string" ? detail : `The planning service returned an error (${res.status}). Try again.`,
+      { retryable: res.status === 429 || res.status >= 500 },
+    );
   }
-
-  return { plan: (await res.json()) as PlanResponse, source: "api" };
+  return body as PlanResponse;
 }

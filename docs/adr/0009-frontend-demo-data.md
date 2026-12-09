@@ -1,6 +1,7 @@
 # ADR-0009: Demo data in the frontend until the API exists
 
-- Status: Accepted (temporary)
+- Status: Deprecated. The demo generator was removed on 2026-12-10, when the frontend was
+  connected to the API; the app now always plans through the API.
 - Date: 2026-12-10
 - Decision makers: Affan Habib
 
