@@ -12,3 +12,9 @@ The original assessment brief is in [docs/assessment/fs-assessment-spotter.pdf](
 | `frontend/` | React (Vite + TypeScript) single-page app  |
 | `backend/`  | Django project (API)                       |
 | `docs/`     | Assessment brief, design docs and ADRs     |
+
+## Documentation
+
+- [High-level design](docs/design/high-level-design.md)
+- [Low-level design](docs/design/low-level-design.md)
+- [Architecture decision records](docs/adr/README.md)
