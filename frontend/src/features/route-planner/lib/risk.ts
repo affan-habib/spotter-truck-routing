@@ -1,11 +1,20 @@
-import type { RiskLevel } from "../api/types";
+import { RISK_LEVELS, type RiskLevel, type RiskLevelIndex } from "../api/types";
 
-export const RISK_SCORE: Record<RiskLevel, number> = {
+/** Numeric score per level; also the value used in heatmap grids and average risk. */
+export const RISK_SCORE: Record<RiskLevel, RiskLevelIndex> = {
   low: 0,
   moderate: 1,
   high: 2,
   severe: 3,
   no_travel: 4,
+};
+
+export const RISK_LEVEL_BY_INDEX: Record<RiskLevelIndex, RiskLevel> = {
+  0: RISK_LEVELS[0],
+  1: RISK_LEVELS[1],
+  2: RISK_LEVELS[2],
+  3: RISK_LEVELS[3],
+  4: RISK_LEVELS[4],
 };
 
 export const RISK_LABEL: Record<RiskLevel, string> = {

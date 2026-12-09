@@ -1,4 +1,4 @@
-import type { Place } from "./types";
+import type { Place } from "../types";
 
 /** Cities the demo data source can "geocode" (no API key needed). */
 export const DEMO_CITIES: Place[] = [

@@ -17,3 +17,52 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+/* ---------- map ---------- */
+
+/* Leaflet makes the map focusable; show where keyboard focus is. */
+.leaflet-container:focus-visible {
+  outline: 3px solid #0369a1;
+  outline-offset: -3px;
+}
+
+/* The heatmap canvas holds one pixel per grid cell; smooth scaling blends the cells. */
+.weather-heatmap {
+  image-rendering: auto;
+}
+
+/* ---------- forecast slider ---------- */
+
+.forecast-range {
+  accent-color: #0369a1;
+  height: 1.5rem;
+}
+
+.forecast-range:focus-visible {
+  outline: 2px solid #0369a1;
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
+
+/* Bigger thumb for fingers (WCAG 2.5.8 target size). */
+@media (pointer: coarse) {
+  .forecast-range {
+    height: 2.75rem;
+  }
+  .forecast-range::-webkit-slider-thumb {
+    transform: scale(1.6);
+  }
+  .forecast-range::-moz-range-thumb {
+    transform: scale(1.6);
+  }
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-zoom-anim .leaflet-zoom-animated,
+  .leaflet-fade-anim .leaflet-popup,
+  .leaflet-fade-anim .leaflet-tile {
+    transition: none !important;
+  }
+}

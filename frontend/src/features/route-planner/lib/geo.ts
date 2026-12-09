@@ -1,14 +1,26 @@
 import type { LatLng } from "../api/types";
 
 const EARTH_RADIUS_MILES = 3958.8;
-const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+export const toRadians = (deg: number) => (deg * Math.PI) / 180;
+export const toDegrees = (rad: number) => (rad * 180) / Math.PI;
+
+/** Web Mercator (EPSG:3857) y for a latitude, in radians-based units. */
+export function mercatorY(latDeg: number): number {
+  return Math.log(Math.tan(Math.PI / 4 + toRadians(latDeg) / 2));
+}
+
+/** Inverse of `mercatorY`. */
+export function latitudeFromMercatorY(y: number): number {
+  return toDegrees(2 * Math.atan(Math.exp(y)) - Math.PI / 2);
+}
 
 export function haversineMiles([lat1, lng1]: LatLng, [lat2, lng2]: LatLng): number {
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_MILES * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 

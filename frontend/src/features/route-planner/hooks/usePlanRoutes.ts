@@ -15,10 +15,12 @@ export function usePlanRoutes() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
+  const lastRequestRef = useRef<PlanRequest | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const submit = useCallback(async (req: PlanRequest) => {
+    lastRequestRef.current = req;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -39,5 +41,10 @@ export function usePlanRoutes() {
     }
   }, []);
 
-  return { result, pending, error, submit };
+  /** Re-sends the last request, e.g. after a network error. */
+  const retry = useCallback(() => {
+    if (lastRequestRef.current) void submit(lastRequestRef.current);
+  }, [submit]);
+
+  return { result, pending, error, submit, retry };
 }

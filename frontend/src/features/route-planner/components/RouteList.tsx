@@ -1,9 +1,13 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect, useRef, type KeyboardEvent } from "react";
 import { RISK_LEVELS, type RouteOption } from "../api/types";
-import { formatDuration, formatEta, formatMiles } from "../lib/format";
+import { formatDuration, formatMiles } from "../lib/format";
+import { scrollBehavior } from "../lib/motion";
+import { handleRadioGroupKey } from "../lib/radioGroup";
 import { RISK_COLOR, RISK_LABEL } from "../lib/risk";
+import { CheckpointTable } from "./CheckpointTable";
+import { RiskBadge } from "./RiskBadge";
 
 interface Props {
   routes: RouteOption[];
@@ -11,58 +15,122 @@ interface Props {
   recommendationReason: string;
   selectedId: string;
   onSelect: (id: string) => void;
+  onShowCheckpoint: (routeId: string, index: number) => void;
+  /** Shown on small screens, where the map is a separate view. */
+  onShowMap: () => void;
 }
 
 export const RouteList = memo(function RouteList({
-  routes, recommendedId, recommendationReason, selectedId, onSelect,
+  routes, recommendedId, recommendationReason, selectedId, onSelect, onShowCheckpoint, onShowMap,
 }: Props) {
   const ordered = [...routes].sort((a, b) => a.rank - b.rank);
+  const ids = ordered.map((r) => r.id);
+  const selected = routes.find((r) => r.id === selectedId);
+  const everyRouteHasNoTravel = routes.every((r) => r.summary.miles_by_level.no_travel > 0);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  // Keep the selected card visible when the selection changes from the map or a shortcut.
+  const cardRefs = useRef(new Map<string, HTMLElement>());
+  useEffect(() => {
+    cardRefs.current.get(selectedId)?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+  }, [selectedId]);
+
   return (
     <section aria-labelledby="routes-heading" className="space-y-3">
-      <div>
-        <h2 id="routes-heading" className="text-sm font-semibold text-slate-900">Route options</h2>
-        <p className="mt-1 text-xs text-slate-600">{recommendationReason}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="routes-heading" className="text-sm font-semibold text-slate-900">Route options</h2>
+          <p className="mt-1 text-xs text-slate-700">{recommendationReason}</p>
+          <p className="mt-1 text-[11px] text-slate-500">Times are shown in your time zone ({timeZone}).</p>
+        </div>
+        <button type="button" onClick={onShowMap}
+          className="min-h-10 shrink-0 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800
+            hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 lg:hidden">
+          View map
+        </button>
       </div>
-      <ul className="space-y-2">
-        {ordered.map((route) => (
-          <li key={route.id}>
-            <RouteCard route={route} recommended={route.id === recommendedId}
-              selected={route.id === selectedId} onSelect={onSelect} />
-          </li>
+
+      {everyRouteHasNoTravel && (
+        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+          Every route crosses <strong>No Travel</strong> conditions at this departure time. Consider a
+          later departure.
+        </p>
+      )}
+
+      <div role="radiogroup" aria-labelledby="routes-heading" className="space-y-2">
+        {ordered.map((route, i) => (
+          <RouteCard
+            key={route.id}
+            route={route}
+            recommended={route.id === recommendedId}
+            selected={route.id === selectedId}
+            onSelect={onSelect}
+            onKeyDown={(e) => handleRadioGroupKey(e, ids, i, onSelect)}
+            cardRef={(el) => {
+              if (el) cardRefs.current.set(route.id, el);
+              else cardRefs.current.delete(route.id);
+            }}
+          />
         ))}
-      </ul>
+      </div>
+
+      {selected && <CheckpointTable route={selected} onShowCheckpoint={onShowCheckpoint} />}
     </section>
   );
 });
 
-function RouteCard({ route, recommended, selected, onSelect }: {
-  route: RouteOption; recommended: boolean; selected: boolean; onSelect: (id: string) => void;
+function RouteCard({ route, recommended, selected, onSelect, onKeyDown, cardRef }: {
+  route: RouteOption;
+  recommended: boolean;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
+  cardRef: (el: HTMLElement | null) => void;
 }) {
   const { summary } = route;
+  const parts = RISK_LEVELS.filter((l) => summary.miles_by_level[l] > 0);
+  const milesText = parts.map((l) => `${RISK_LABEL[l]} ${Math.round(summary.miles_by_level[l])} mi`).join(", ");
+  // role="radio" makes the card's children presentational, so give it one clear name.
+  const label =
+    `${route.name}${recommended ? ", recommended" : ""}. ${formatMiles(route.distance_miles)}, ` +
+    `travel time ${formatDuration(route.duration_minutes)}, average risk ${summary.average_risk.toFixed(2)} of 4, ` +
+    `highest risk ${RISK_LABEL[summary.worst_level]}. Miles by risk: ${milesText}.`;
+
   return (
-    <div className={`rounded-lg border bg-white transition-shadow
-      ${selected ? "border-sky-600 shadow-md ring-1 ring-sky-600" : "border-slate-200 hover:border-slate-300"}`}>
-      <button type="button" onClick={() => onSelect(route.id)} aria-pressed={selected}
-        className="w-full rounded-lg p-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-semibold text-slate-900">{route.name}</span>
-          <span className="flex items-center gap-1.5">
-            {recommended && (
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                Recommended
-              </span>
-            )}
-            <RiskBadge level={summary.worst_level} prefix="Worst" />
-          </span>
-        </div>
-        <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-          <Stat label="Distance" value={formatMiles(route.distance_miles)} />
-          <Stat label="Drive time" value={formatDuration(route.duration_minutes)} />
-          <Stat label="Avg risk" value={`${summary.average_risk.toFixed(2)} / 4`} />
-        </dl>
-        <RiskBar milesByLevel={summary.miles_by_level} total={route.distance_miles} />
-      </button>
-      {selected && <CheckpointTable route={route} />}
+    <div
+      ref={cardRef}
+      role="radio"
+      aria-checked={selected}
+      aria-label={label}
+      tabIndex={selected ? 0 : -1}
+      onClick={() => onSelect(route.id)}
+      onKeyDown={onKeyDown}
+      className={`cursor-pointer rounded-lg border bg-white p-3 transition-shadow focus:outline-none
+        focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2
+        ${selected ? "border-sky-600 shadow-md ring-1 ring-sky-600" : "border-slate-200 hover:border-slate-300"}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold text-slate-900">{route.name}</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {recommended && (
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+              Recommended
+            </span>
+          )}
+          <RiskBadge level={summary.worst_level} prefix="Highest" />
+        </span>
+      </div>
+      <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+        <Stat label="Distance" value={formatMiles(route.distance_miles)} />
+        <Stat label="Travel time" value={formatDuration(route.duration_minutes)} />
+        <Stat label="Average risk" value={`${summary.average_risk.toFixed(2)} / 4`} />
+      </dl>
+      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-slate-100">
+        {parts.map((l) => (
+          <div key={l} style={{ width: `${(summary.miles_by_level[l] / route.distance_miles) * 100}%`, background: RISK_COLOR[l] }} />
+        ))}
+      </div>
+      <p className="mt-1 text-[11px] text-slate-600">{milesText}</p>
     </div>
   );
 }
@@ -73,57 +141,5 @@ function Stat({ label, value }: { label: string; value: string }) {
       <dt className="text-slate-500">{label}</dt>
       <dd className="font-medium tabular-nums text-slate-900">{value}</dd>
     </div>
-  );
-}
-
-export function RiskBadge({ level, prefix }: { level: RouteOption["summary"]["worst_level"]; prefix?: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-      <span className="h-2 w-2 rounded-full" style={{ background: RISK_COLOR[level] }} aria-hidden />
-      {prefix ? `${prefix}: ` : ""}{RISK_LABEL[level]}
-    </span>
-  );
-}
-
-function RiskBar({ milesByLevel, total }: { milesByLevel: RouteOption["summary"]["miles_by_level"]; total: number }) {
-  const parts = RISK_LEVELS.filter((l) => milesByLevel[l] > 0);
-  const description = parts.map((l) => `${RISK_LABEL[l]} ${Math.round(milesByLevel[l])} mi`).join(", ");
-  return (
-    <div className="mt-3">
-      <div className="flex h-2 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`Miles by risk: ${description}`}>
-        {parts.map((l) => (
-          <div key={l} style={{ width: `${(milesByLevel[l] / total) * 100}%`, background: RISK_COLOR[l] }} />
-        ))}
-      </div>
-      <p className="mt-1 text-[11px] text-slate-500">{description}</p>
-    </div>
-  );
-}
-
-function CheckpointTable({ route }: { route: RouteOption }) {
-  return (
-    <details className="border-t border-slate-100 px-3 pb-3 pt-2 text-xs">
-      <summary className="cursor-pointer select-none font-medium text-slate-700">
-        {route.checkpoints.length} weather checkpoints
-      </summary>
-      <div className="mt-2 max-h-64 overflow-auto">
-        <table className="w-full text-left tabular-nums">
-          <thead className="sticky top-0 bg-white text-slate-500">
-            <tr><th className="py-1 font-medium">Mile</th><th className="font-medium">ETA</th>
-              <th className="font-medium">Weather</th><th className="font-medium">Risk</th></tr>
-          </thead>
-          <tbody>
-            {route.checkpoints.map((cp) => (
-              <tr key={cp.index} className="border-t border-slate-100" title={cp.risk_reasons.join("\n") || undefined}>
-                <td className="py-1">{Math.round(cp.mile)}</td>
-                <td>{formatEta(cp.eta)}</td>
-                <td>{cp.weather.summary}, {cp.weather.wind_mph} mph</td>
-                <td><RiskBadge level={cp.risk_level} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
   );
 }

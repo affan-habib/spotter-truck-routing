@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildDemoPlan, findDemoCity } from "./demo";
-import { PlanError } from "./errors";
-import type { PlanRequest } from "./types";
-import { RISK_SCORE } from "../lib/risk";
+import { buildDemoPlan, findDemoCity } from ".";
+import { PlanError } from "../errors";
+import type { PlanRequest } from "../types";
+import { RISK_SCORE } from "../../lib/risk";
 
 const base: PlanRequest = {
   origin: "Denver",
@@ -48,11 +48,32 @@ describe("demo plan", () => {
     );
   });
 
-  it("provides 49 hourly heatmap frames (0–48 h)", () => {
-    const { heatmap } = buildDemoPlan(base);
+  it("provides 49 hourly heatmap frames over a corridor grid", () => {
+    const { heatmap, routes } = buildDemoPlan(base);
     expect(heatmap.hours).toBe(49);
-    expect(heatmap.intensity).toHaveLength(49);
-    expect(heatmap.intensity[0]).toHaveLength(heatmap.points.length);
+    expect(heatmap.levels).toHaveLength(49);
+    for (const frame of heatmap.levels) expect(frame).toHaveLength(heatmap.rows * heatmap.cols);
+
+    const [[south, west], [north, east]] = heatmap.bounds;
+    for (const r of routes) {
+      for (const [lat, lng] of r.geometry) {
+        expect(lat).toBeGreaterThan(south);
+        expect(lat).toBeLessThan(north);
+        expect(lng).toBeGreaterThan(west);
+        expect(lng).toBeLessThan(east);
+      }
+    }
+  });
+
+  it("leaves cells outside the corridor empty and uses only valid levels inside it", () => {
+    const { heatmap } = buildDemoPlan(base);
+    const frame = heatmap.levels[0];
+    const inside = frame.filter((v) => v !== null);
+    expect(inside.length).toBeGreaterThan(0);
+    expect(inside.length).toBeLessThan(frame.length); // the corners are far from every route
+    for (const v of inside) expect([0, 1, 2, 3, 4]).toContain(v);
+    // The corridor (which cells are null) is the same in every frame.
+    for (const f of heatmap.levels) expect(f.map((v) => v === null)).toEqual(frame.map((v) => v === null));
   });
 
   it("rejects unknown cities and identical endpoints with a readable error", () => {

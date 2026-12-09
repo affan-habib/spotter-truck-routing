@@ -69,12 +69,26 @@ export interface RouteOption {
   rank: number;
 }
 
+/** Risk level as a number: 0 Low, 1 Moderate, 2 High, 3 Severe, 4 No Travel. */
+export type RiskLevelIndex = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * Hourly risk grid covering the trip corridor. Each cell is classified with the same rules
+ * as a checkpoint (including the load rules), so heatmap colours match checkpoint levels.
+ */
 export interface Heatmap {
-  /** Number of hourly frames; frame 0 is the departure hour. */
+  /** Outer edges of the grid: [[south, west], [north, east]]. */
+  bounds: [LatLng, LatLng];
+  rows: number;
+  cols: number;
+  /** Number of hourly frames. Frame 0 is the departure hour; frame 48 is 48 hours later. */
   hours: number;
-  points: LatLng[];
-  /** intensity[hour][pointIndex], normalized to 0..1. */
-  intensity: number[][];
+  /**
+   * levels[hour][row * cols + col], or null for cells outside the corridor.
+   * Row 0 is the northern edge. Rows are evenly spaced in Web Mercator y, so the grid can be
+   * drawn as one image stretched over `bounds` without distortion.
+   */
+  levels: (RiskLevelIndex | null)[][];
 }
 
 export interface PlanResponse {

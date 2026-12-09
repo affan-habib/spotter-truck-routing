@@ -6,7 +6,7 @@
  * The risk classification below mirrors the assessment's rules so demo output is
  * plausible; the backend is the source of truth for real plans.
  */
-import { PlanError } from "./errors";
+import { PlanError } from "../errors";
 import type {
   Checkpoint,
   Heatmap,
@@ -17,14 +17,26 @@ import type {
   RiskLevel,
   RouteOption,
   Weather,
-} from "./types";
-import { RISK_LEVELS } from "./types";
-import { DEMO_CITIES } from "./demoCities";
-import { cumulativeMiles, haversineMiles, pointAtMile, sampleMiles } from "../lib/geo";
-import { RISK_LABEL, RISK_SCORE, worseOf } from "../lib/risk";
+} from "../types";
+import { RISK_LEVELS } from "../types";
+import { DEMO_CITIES } from "./cities";
+import {
+  cumulativeMiles,
+  haversineMiles,
+  latitudeFromMercatorY,
+  mercatorY,
+  pointAtMile,
+  sampleMiles,
+  toDegrees,
+  toRadians,
+} from "../../lib/geo";
+import { RISK_LABEL, RISK_SCORE, worseOf } from "../../lib/risk";
 
-const HEATMAP_HOURS = 49; // 0..48 inclusive
-const HEATMAP_GRID = 28;
+const HEATMAP_HOURS = 49; // frames 0..48 h after departure
+/** Cells along the longer side of the grid; the cell size grows with trip length. */
+const HEATMAP_CELLS_LONG_SIDE = 48;
+const GRID_PADDING_DEG = 0.6;
+const CORRIDOR_MILES = 40;
 const SIMULATED_LATENCY_MS = 500;
 
 const VARIANTS = [
@@ -257,34 +269,67 @@ function recommendationReason(best: RouteOption, runnerUp: RouteOption | undefin
 
 // ---------- heatmap ----------
 
-function buildHeatmap(routes: RouteOption[], storms: Storm[]): Heatmap {
-  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+/**
+ * Risk-level grid over the corridor, one frame per hour. Square cells in Web Mercator, so the
+ * frontend can stretch the grid as one image; cells farther than CORRIDOR_MILES from every
+ * route are null. Each cell uses the same `classify()` as checkpoints, including load rules.
+ */
+function buildHeatmap(routes: RouteOption[], storms: Storm[], loadLb: number): Heatmap {
+  let south = Infinity, north = -Infinity, west = Infinity, east = -Infinity;
   for (const r of routes) {
     for (const [lat, lng] of r.geometry) {
-      minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
-      minLng = Math.min(minLng, lng); maxLng = Math.max(maxLng, lng);
+      south = Math.min(south, lat); north = Math.max(north, lat);
+      west = Math.min(west, lng); east = Math.max(east, lng);
     }
   }
-  const pad = 1;
-  minLat -= pad; maxLat += pad; minLng -= pad; maxLng += pad;
+  south -= GRID_PADDING_DEG; north += GRID_PADDING_DEG;
+  west -= GRID_PADDING_DEG; east += GRID_PADDING_DEG;
 
-  const points: LatLng[] = [];
-  for (let i = 0; i < HEATMAP_GRID; i++) {
-    for (let j = 0; j < HEATMAP_GRID; j++) {
-      points.push([
-        minLat + ((maxLat - minLat) * i) / (HEATMAP_GRID - 1),
-        minLng + ((maxLng - minLng) * j) / (HEATMAP_GRID - 1),
-      ]);
+  const ySouth = mercatorY(south);
+  const xSpan = toRadians(east - west);
+  const ySpan = mercatorY(north) - ySouth;
+  const cell = Math.max(xSpan, ySpan) / HEATMAP_CELLS_LONG_SIDE;
+  const cols = Math.ceil(xSpan / cell);
+  const rows = Math.ceil(ySpan / cell);
+  const yNorth = ySouth + rows * cell;
+  const eastEdge = west + toDegrees(cols * cell);
+
+  // Route samples for the corridor test (geometry vertices are a few miles apart).
+  const samples = routes.flatMap((r) => r.geometry);
+  const centers: (LatLng | null)[] = [];
+  for (let row = 0; row < rows; row++) {
+    const lat = latitudeFromMercatorY(yNorth - (row + 0.5) * cell);
+    for (let col = 0; col < cols; col++) {
+      const lng = west + toDegrees((col + 0.5) * cell);
+      centers.push(nearestMiles([lat, lng], samples) <= CORRIDOR_MILES ? [lat, lng] : null);
     }
   }
-  const intensity = Array.from({ length: HEATMAP_HOURS }, (_, h) =>
-    points.map(([lat, lng]) => {
-      const w = weatherAt(storms, lat, lng, h);
-      const v = Math.max((w.wind_mph - 15) / 40, w.rain_in_hr / 1, w.snow_in_hr / 3);
-      return Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-    }),
+
+  const levels = Array.from({ length: HEATMAP_HOURS }, (_, hour) =>
+    centers.map((c) =>
+      c ? RISK_SCORE[classify(weatherAt(storms, c[0], c[1], hour), loadLb).level] : null,
+    ),
   );
-  return { hours: HEATMAP_HOURS, points, intensity };
+  return {
+    bounds: [[south, west], [latitudeFromMercatorY(yNorth), eastEdge]],
+    rows,
+    cols,
+    hours: HEATMAP_HOURS,
+    levels,
+  };
+}
+
+/** Fast flat-earth distance to the closest sample; accurate enough for a corridor test. */
+function nearestMiles([lat, lng]: LatLng, samples: LatLng[]): number {
+  const milesPerDegLng = 69.17 * Math.cos(toRadians(lat));
+  let best = Infinity;
+  for (const [sLat, sLng] of samples) {
+    const dy = (sLat - lat) * 69.17;
+    const dx = (sLng - lng) * milesPerDegLng;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
 }
 
 // ---------- entry point ----------
@@ -311,7 +356,7 @@ export function buildDemoPlan(req: PlanRequest): PlanResponse {
     routes,
     recommended_route_id: ranked[0].id,
     recommendation_reason: recommendationReason(ranked[0], ranked[1]),
-    heatmap: buildHeatmap(routes, storms),
+    heatmap: buildHeatmap(routes, storms, req.load_weight_lb),
   };
 }
 

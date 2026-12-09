@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cumulativeMiles, haversineMiles, pointAtMile, sampleMiles } from "./geo";
+import {
+  cumulativeMiles,
+  haversineMiles,
+  latitudeFromMercatorY,
+  mercatorY,
+  pointAtMile,
+  sampleMiles,
+} from "./geo";
 
 describe("geo", () => {
   it("measures Dallas → Houston at roughly 225 straight-line miles", () => {
@@ -22,5 +29,17 @@ describe("geo", () => {
     expect(lng).toBeCloseTo(1);
     expect(pointAtMile(line, cum, -5)).toEqual([0, 0]);
     expect(pointAtMile(line, cum, cum[2] + 5)).toEqual([0, 2]);
+  });
+});
+
+describe("web mercator", () => {
+  it("round-trips latitudes", () => {
+    for (const lat of [-60, -12.5, 0, 33.3, 47.9, 70]) {
+      expect(latitudeFromMercatorY(mercatorY(lat))).toBeCloseTo(lat, 9);
+    }
+  });
+
+  it("stretches y toward the poles", () => {
+    expect(mercatorY(60) - mercatorY(50)).toBeGreaterThan(mercatorY(10) - mercatorY(0));
   });
 });
