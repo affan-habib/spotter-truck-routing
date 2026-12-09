@@ -1,0 +1,113 @@
+"""
+Caching wrappers around the providers. They implement the same Protocols, so the planner does
+not know whether an answer came from the cache.
+
+- Geocodes are kept for 7 days: places do not move.
+- Routes are kept for 30 minutes, keyed by both ends, the via point, the departure hour and the
+  gross weight.
+- Forecasts are kept for 30 minutes per location and date range. Models update every hour or
+  so, and the cache is what keeps repeated plans within Open-Meteo's free quota.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Sequence
+from datetime import date, datetime
+
+from django.core.cache.backends.base import BaseCache
+
+from ..domain.models import HourlySeries, LatLng, Place, RouteGeometry
+from .base import Geocoder, Router, WeatherProvider
+
+GEOCODE_TTL_SECONDS = 7 * 24 * 3600
+ROUTE_TTL_SECONDS = 30 * 60
+WEATHER_TTL_SECONDS = 30 * 60
+
+
+def cache_key(kind: str, *parts: object) -> str:
+    digest = hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:40]
+    return f"planning:{kind}:{digest}"
+
+
+class CachedGeocoder:
+    def __init__(self, inner: Geocoder, cache: BaseCache) -> None:
+        self._inner = inner
+        self._cache = cache
+        self.source = inner.source
+
+    def geocode(self, query: str) -> Place:
+        key = cache_key("geocode", self.source.name, " ".join(query.casefold().split()))
+        place = self._cache.get(key)
+        if place is None:
+            place = self._inner.geocode(query)
+            self._cache.set(key, place, GEOCODE_TTL_SECONDS)
+        return place
+
+
+class CachedRouter:
+    def __init__(self, inner: Router, cache: BaseCache) -> None:
+        self._inner = inner
+        self._cache = cache
+        self.source = inner.source
+        self.notice = inner.notice
+
+    def routes(
+        self,
+        origin: LatLng,
+        destination: LatLng,
+        *,
+        via: LatLng | None = None,
+        alternatives: int = 0,
+        departure: datetime,
+        gross_weight_lb: int,
+    ) -> list[RouteGeometry]:
+        key = cache_key(
+            "routes",
+            self.source.name,
+            _coordinates(origin),
+            _coordinates(destination),
+            _coordinates(via) if via else "-",
+            alternatives,
+            departure.replace(minute=0, second=0, microsecond=0).isoformat(),
+            gross_weight_lb,
+        )
+        routes = self._cache.get(key)
+        if routes is None:
+            routes = self._inner.routes(
+                origin,
+                destination,
+                via=via,
+                alternatives=alternatives,
+                departure=departure,
+                gross_weight_lb=gross_weight_lb,
+            )
+            self._cache.set(key, routes, ROUTE_TTL_SECONDS)
+        return routes
+
+
+class CachedWeather:
+    def __init__(self, inner: WeatherProvider, cache: BaseCache) -> None:
+        self._inner = inner
+        self._cache = cache
+        self.source = inner.source
+
+    def hourly(
+        self, points: Sequence[LatLng], first_day: date, last_day: date
+    ) -> list[HourlySeries]:
+        keys = [
+            cache_key("weather", self.source.name, _coordinates(p), first_day, last_day)
+            for p in points
+        ]
+        found: dict[str, HourlySeries] = self._cache.get_many(keys)
+        missing = [i for i, key in enumerate(keys) if key not in found]
+        if missing:
+            fetched = self._inner.hourly([points[i] for i in missing], first_day, last_day)
+            new = {keys[i]: series for i, series in zip(missing, fetched, strict=True)}
+            self._cache.set_many(new, WEATHER_TTL_SECONDS)
+            found.update(new)
+        return [found[key] for key in keys]
+
+
+def _coordinates(point: LatLng) -> str:
+    return f"{point[0]:.5f},{point[1]:.5f}"

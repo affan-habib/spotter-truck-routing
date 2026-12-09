@@ -64,9 +64,10 @@ Response `200`:
     "hours": 49,                              // frame 0 = departure hour … 48
     "levels": [[null, 0, 1, "…"]]             // levels[hour][row * cols + col]; row 0 = north
   },
-  "data_sources": [
-    { "role": "routing", "name": "TomTom Routing API", "url": "https://www.tomtom.com" },
-    { "role": "weather", "name": "Open-Meteo", "url": "https://open-meteo.com" }
+  "data_sources": [                         // for attribution; names depend on the providers in use
+    { "role": "routing", "name": "TomTom Routing API (truck)", "url": "https://www.tomtom.com" },
+    { "role": "geocoding", "name": "TomTom Search API", "url": "https://www.tomtom.com" },
+    { "role": "weather", "name": "Open-Meteo (CC BY 4.0)", "url": "https://open-meteo.com" }
   ],
   "notices": []                               // plain-language notes the UI shows with the results
 }
@@ -80,11 +81,12 @@ by field.
 
 | Status | When |
 |--------|------|
-| 400 | Validation failed |
-| 422 | A place could not be found, or no drivable route exists |
+| 400 | Validation failed; `errors` lists the messages by field |
+| 422 | A place could not be found, no drivable route exists, or both places are the same |
 | 429 | The per-IP throttle was exceeded |
 | 502 | A provider failed or timed out after one retry |
 | 503 | A provider is over its quota or busy |
+| 500 | An unexpected error; the response is still JSON with a `detail` |
 
 ### `GET /api/health/`
 
@@ -181,7 +183,7 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 
 ---
 
-## 3. Backend (accepted design; implementation in progress)
+## 3. Backend (implemented)
 
 ### 3.1 Layout
 
@@ -189,11 +191,14 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 backend/
   manage.py, pyproject.toml, uv.lock, .env.example
   config/                     settings (environment-driven), urls, wsgi, asgi
-  planning/                   the planning feature (a Django app)
-    api/                      serializers, view, URLs, exception-to-response mapping
+  planning/                   the planning feature (a Django app without models)
+    api/
+      serializers.py          request validation and the response format
+      views.py                the plan and health endpoints; one planner per process
+      exceptions.py           errors to JSON responses with readable messages
     domain/                   pure Python: no Django or HTTP imports
-      models.py               dataclasses: Place, RouteGeometry, Weather, Checkpoint, PlannedRoute
-      geo.py                  distances, interpolation, simplification, Web Mercator
+      models.py               dataclasses: Place, Weather, HourlySeries, RouteGeometry, Checkpoint, …
+      geo.py                  distances, interpolation, simplification, Web Mercator, PointIndex
       risk.py                 classify(weather, load) -> level and reasons
       sampling.py             checkpoints and their ETAs
       summary.py              miles by level, average risk, worst level
@@ -201,23 +206,27 @@ backend/
       alternatives.py         via points and route overlap
       heatmap.py              corridor grid and hourly levels
     providers/                HTTP adapters behind Protocols
-      base.py                 Geocoder, Router, WeatherProvider; ProviderError and friends
-      http.py                 shared httpx client: timeouts, one retry, User-Agent
+      base.py                 Geocoder, Router, WeatherProvider; DataSource; error types
+      http.py                 shared httpx client: timeouts, one retry, User-Agent, request spacing
       tomtom.py               TomTom geocoding and truck routing
       osrm.py, nominatim.py   keyless development fallback
       open_meteo.py           batched hourly forecasts
+      cached.py               caching wrappers that implement the same Protocols
       factory.py              picks providers from the settings
     services/
-      planner.py              orchestration: plan_routes(request) -> response
-    tests/
+      planner.py              orchestration: Planner.plan(request) -> Plan
+    tests/                    unit, adapter (httpx.MockTransport), planner and API tests
 ```
 
 ### 3.2 Checkpoints and ETAs
 
 1. Each route geometry carries the cumulative miles and the cumulative driving seconds at every
-   point. TomTom's guidance gives elapsed time at each maneuver. OSRM gives the duration of every
-   segment. Between known times, time is interpolated by distance.
+   point. TomTom's route progress (`extendedRouteRepresentation=travelTime`) gives the elapsed
+   time at points along the route; if its indices do not fit the points, each leg's end is used
+   instead. OSRM gives the duration of every segment, scaled so the durations add up to the
+   route's total, which includes turns. Between known times, time is interpolated by distance.
 2. Checkpoints are placed at miles 0, k, 2k, … and always at the destination, for k = 10, 25 or 50.
+   A regular checkpoint less than half a mile before the destination is dropped.
 3. `eta = departure_time + elapsed seconds at that mile`.
 4. A checkpoint uses the forecast hour that contains its ETA, in UTC.
 
@@ -238,9 +247,12 @@ backend/
 2. If fewer than three distinct routes come back, route through a via point offset sideways from
    the fastest route's midpoint, at +12 %, −12 %, +25 % and then −25 % of the straight-line
    distance, until there are three.
-3. Keep a candidate only if its travel time is at most 1.5 times the fastest route's, and at most
-   80 % of its sampled points lie within 2 miles of a route already kept.
-4. Name routes A, B and C in the order they were found (A is the provider's primary route).
+3. Keep a candidate, including the provider's own alternatives, only if its travel time is at
+   most 1.5 times the fastest route's and less than 80 % of its points (sampled every mile) lie
+   within 2 miles of a route already kept.
+4. A via request that finds no route or fails is skipped. If the provider is over its quota,
+   the search stops. A plan with fewer than three routes carries a notice.
+5. Name routes A, B and C in the order they were found (A is the provider's primary route).
 
 ### 3.5 Heatmap
 
@@ -253,30 +265,40 @@ backend/
 
 ### 3.6 Weather requests
 
-- Checkpoint coordinates are rounded to 0.05° and de-duplicated before the request. Heatmap
-  cells are added to the same request list.
+- Checkpoint coordinates are rounded to 0.05° and de-duplicated before the request. If they
+  would need more than 300 locations, the rounding step doubles (0.1°, 0.2°, …) until they fit.
+  Heatmap cells are added to the same request list, so a plan needs at most about 500
+  locations.
 - Open-Meteo `GET /v1/forecast` with comma-separated `latitude` and `longitude` lists (at most
   100 per request), `hourly=wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code`,
   `wind_speed_unit=mph`, `precipitation_unit=inch`, `temperature_unit=fahrenheit`,
   `timezone=GMT`, `timeformat=unixtime` and whole-day `start_date`/`end_date`.
 - At most four requests run at a time. Each location's series is cached for 30 minutes, keyed by
   rounded coordinates and date range.
-- Rain is `rain + showers`. Snow is `snowfall`, which Open-Meteo returns in inches with
-  `precipitation_unit=inch`. The summary text comes from the WMO `weather_code`.
+- Hour *i* runs from reading *i* to reading *i + 1*. Rain (`rain + showers`) and snow
+  (`snowfall`, in inches with `precipitation_unit=inch`) are reported as the amount over the
+  preceding hour, so hour *i* takes reading *i + 1*. Wind is a reading at an instant, so the hour
+  takes the higher of its two ends. Missing values (`null`) count as zero. The summary text
+  comes from the WMO `weather_code` at the end of the hour.
 
 ### 3.7 Providers and HTTP
 
 ```python
 class Geocoder(Protocol):
-    def geocode(self, text: str) -> Place: ...
+    source: DataSource
+    def geocode(self, query: str) -> Place: ...
 
 class Router(Protocol):
-    def routes(self, origin: Place, destination: Place, *, via: Place | None = None,
-               alternatives: int, departure: datetime, gross_weight_lb: int) -> list[RouteGeometry]: ...
+    source: DataSource
+    notice: str | None                     # shown with every plan, e.g. the development fallback
+    def routes(self, origin: LatLng, destination: LatLng, *, via: LatLng | None = None,
+               alternatives: int = 0, departure: datetime,
+               gross_weight_lb: int) -> list[RouteGeometry]: ...
 
 class WeatherProvider(Protocol):
-    def hourly(self, points: Sequence[tuple[float, float]], start: date, end: date
-               ) -> dict[tuple[float, float], HourlySeries]: ...
+    source: DataSource
+    def hourly(self, points: Sequence[LatLng], first_day: date,
+               last_day: date) -> list[HourlySeries]: ...   # one series per point, same order
 ```
 
 - One shared `httpx.Client` with a 5-second connect timeout and a 20-second read timeout.
@@ -285,7 +307,10 @@ class WeatherProvider(Protocol):
   `PlaceNotFound` or `NoRouteFound` (422).
 - Every request sends `HTTP_USER_AGENT` (configurable), as the OSRM and Nominatim policies
   require.
-- Nominatim requests are spaced at least one second apart across the whole process.
+- Nominatim and OSRM demo server requests are each spaced at least one second apart within a
+  process.
+- Error messages are written for the driver. The technical detail (status code, provider error
+  code) goes to the log, never the request URL, which holds the TomTom key.
 - Caching: geocodes for 7 days, routes for 30 minutes (keyed by both places, gross weight,
   departure hour and via point), forecasts for 30 minutes.
 
@@ -294,7 +319,7 @@ class WeatherProvider(Protocol):
 | Environment variable | Default | Purpose |
 |----------------------|---------|---------|
 | `DJANGO_SECRET_KEY` | development key | Required in production |
-| `DJANGO_DEBUG` | `false` | |
+| `DJANGO_DEBUG` | `false` | In debug mode CORS also allows any localhost port |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Frontend origins allowed to call the API |
 | `TOMTOM_API_KEY` | unset | Unset: use the OSRM and Nominatim development fallback |
@@ -302,16 +327,20 @@ class WeatherProvider(Protocol):
 | `HTTP_USER_AGENT` | `weather-aware-truck-routing/0.1` | Identifies the app to providers; add contact details when hosting |
 | `REDIS_URL` | unset | Unset: local-memory cache |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans per IP address |
+| `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, so throttling sees the client's address |
+
+A local `.env` file is read at start-up; variables already set in the environment win.
 
 ### 3.9 Testing
 
-| Area | Tests |
-|------|-------|
-| `domain/risk.py` | Every threshold boundary and every load rule boundary ([ADR-0006](../adr/0006-risk-classification.md)) |
-| `domain/sampling.py` | Interval spacing, the destination is always included, ETAs follow uneven speeds |
-| `domain/summary.py`, `ranking.py` | Stretch attribution, each sort criterion deciding alone, No Travel before Severe, reason text |
-| `domain/alternatives.py` | Overlap detection and via-point placement |
-| `domain/heatmap.py` | Bounds cover the routes, empty cells outside the corridor, the 200-cell budget |
-| `providers/` | Request parameters and response parsing with `httpx.MockTransport`; errors mapped to the right exception |
-| `services/planner.py` | A full plan with fake providers; filling up to three routes; the location budget |
-| `api/` | Validation messages and the 400, 422, 429, 502 and 503 responses |
+`uv run pytest` runs 131 tests in about a second, with no network calls.
+
+| File | What it covers |
+|------|----------------|
+| `test_risk.py` | Every threshold boundary and every load-rule boundary ([ADR-0006](../adr/0006-risk-classification.md)) |
+| `test_geo_and_sampling.py` | Distances, time interpolation, simplification, the point index, checkpoint spacing, ETAs at uneven speeds |
+| `test_summary_and_ranking.py` | Stretch attribution, the mile-weighted average, each criterion deciding alone, invisible differences, ties, reasons |
+| `test_alternatives_and_heatmap.py` | Via points, overlap, distinctness, grid bounds and square cells, the corridor, the 200-cell budget, hourly frames with load rules |
+| `test_providers.py` | Request parameters and parsing for every provider with `httpx.MockTransport`, retries, rate limits, error mapping, caching |
+| `test_planner.py` | Full plans with in-memory providers: the recommendation, arrival-hour forecasts, the via fallback, notices, the forecast window, the location budget |
+| `test_api.py` | The response contract, validation messages, 422, 502, 503 and 500 responses, throttling, CORS, health |

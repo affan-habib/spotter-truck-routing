@@ -33,10 +33,12 @@ request, in mph and inches, without a key.
 - **Variables:** `wind_speed_10m` (sustained wind, mph), `rain` + `showers` (liquid
   precipitation over the past hour, so in/hr), `snowfall` (inches over the past hour, so
   in/hr), `temperature_2m` (°F) and `weather_code` (for the short summary text).
-- **Location budget per plan:** checkpoint coordinates are rounded to 0.05° (about 3 miles,
-  finer than the forecast models' grids) and de-duplicated, which merges the stretches that
-  the three routes share. The heatmap adds at most 200 corridor cells
-  ([ADR-0008](0008-corridor-heatmap.md)). A 1,000-mile trip at the default 25-mile interval
+- **Location budget per plan:** checkpoint coordinates are rounded to 0.05° (about 3 miles)
+  and de-duplicated, which merges the stretches that the three routes share. If the
+  checkpoints would still need more than 300 locations (long trips at a 10-mile interval), the
+  rounding step doubles until they fit. The heatmap adds at most 200 corridor cells
+  ([ADR-0008](0008-corridor-heatmap.md)), so a plan never needs more than about 500 locations,
+  below the free tier's 600 calls a minute. A 1,000-mile trip at the default 25-mile interval
   needs roughly 300 locations.
 - **Requests:** at most 100 locations each, at most four in flight, whole UTC days from the
   departure date to the end of the needed window, cached per location and date range for 30

@@ -35,8 +35,9 @@ an automatic, clearly labelled fallback for local development when it is not.
 - **Routing:** TomTom `calculateRoute` with `travelMode=truck`, `vehicleCommercial=true`,
   `maxAlternatives=2`, `departAt` set to the departure time (traffic-aware), and
   `vehicleWeight` set to an estimated gross weight: load weight plus a configurable empty truck
-  weight (`TRUCK_TARE_WEIGHT_LB`, default 35,000 lb). Guidance points supply elapsed times
-  along the route, which give each checkpoint its ETA.
+  weight (`TRUCK_TARE_WEIGHT_LB`, default 35,000 lb). The route's progress points
+  (`extendedRouteRepresentation=travelTime`) supply elapsed times along the route, which give
+  each checkpoint its ETA.
 - **Geocoding:** TomTom Search `geocode`, limited to the United States.
 - **Development fallback:** OSRM's public demo server (car profile) and Nominatim. The API
   follows their usage policies: an identifying `User-Agent`, at most one Nominatim request per
