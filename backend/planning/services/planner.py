@@ -28,7 +28,6 @@ from ..domain.models import (
     LatLng,
     Place,
     PlannedRoute,
-    RiskLevel,
     RouteGeometry,
     Weather,
 )
@@ -122,11 +121,6 @@ class Planner:
             )
         )
         ranked = rank_routes(routes)
-        if all(route.summary.worst_level is RiskLevel.NO_TRAVEL for route in routes):
-            notices.append(
-                "Every route has No Travel stretches at this departure time. "
-                "Consider leaving at another time."
-            )
 
         return Plan(
             request=request,

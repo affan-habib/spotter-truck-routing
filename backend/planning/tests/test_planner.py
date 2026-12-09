@@ -138,15 +138,15 @@ def test_router_notices_come_first():
     assert planner(router=router).plan(request()).notices == ("Development mode.",)
 
 
-def test_a_warning_when_no_route_is_safe():
+def test_routes_are_still_ranked_when_none_is_safe():
+    # The UI warns when every route has No Travel miles; the plan still ranks them.
     plan = planner(weather_provider=FakeWeather(lambda place, moment: weather(wind=60))).plan(
         request()
     )
 
-    assert plan.notices == (
-        "Every route has No Travel stretches at this departure time. "
-        "Consider leaving at another time.",
-    )
+    assert {route.summary.worst_level for route in plan.routes} == {RiskLevel.NO_TRAVEL}
+    assert plan.ranked_ids[0] == "a"  # equal risk everywhere, so the fastest route wins
+    assert plan.notices == ()
 
 
 def test_unknown_and_identical_places_are_rejected():
