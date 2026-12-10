@@ -17,6 +17,7 @@ import math
 from typing import Any
 
 import sentry_sdk
+from django.core.cache import cache
 from rest_framework import status
 from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.response import Response
@@ -25,6 +26,8 @@ from rest_framework.views import exception_handler
 from ..providers.base import PlanningError, ProviderBusy, ProviderError
 
 logger = logging.getLogger(__name__)
+
+REPORT_EVERY = 600  # seconds
 
 
 def status_for(error: PlanningError) -> int:
@@ -35,15 +38,26 @@ def status_for(error: PlanningError) -> int:
     return status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
+def report_provider_failure(error: ProviderError) -> None:
+    """
+    Tells Sentry about a provider that keeps plans from being made, at most every ten minutes: a
+    spent daily quota fails every plan until the next day, and would use up Sentry's quota too.
+    """
+    if not cache.add(f"reported:{type(error).__name__}:{error.service}", True, REPORT_EVERY):
+        return
+    # Sentry shows `error.message`, which is written for the driver, so add the cause. What follows
+    # the colon is the provider's own text, which can repeat the place or position it was asked for.
+    sentry_sdk.capture_exception(error, extras={"cause": error.detail.split(":")[0]})
+
+
 def handle_exception(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, PlanningError):
         code = status_for(exc)
-        if code >= 500:
+        if isinstance(exc, ProviderError):
             logger.warning("Planning failed: %s", exc)
             # Suggestions fail on every few keys typed, and only cost the driver a convenience.
             if getattr(context.get("view"), "throttle_scope", None) == "plan":
-                # Sentry shows `exc.message`, which is written for the driver; add the cause.
-                sentry_sdk.capture_exception(exc, extras={"cause": str(exc)})
+                report_provider_failure(exc)
         return Response({"detail": exc.message}, status=code)
 
     if isinstance(exc, ValidationError):

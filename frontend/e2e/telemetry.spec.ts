@@ -32,11 +32,11 @@ test("counts visits and planned trips without saying where they go", async ({ pa
   const sent = record(page);
   await page.goto("/");
   await planDefaultTrip(page);
-  await expect.poll(sent.text).toContain('"event":"trip_planned"');
+  await expect.poll(sent.text, { timeout: 15_000 }).toContain('"event":"trip_planned"');
   expect(sent.text()).toContain('"event":"$pageview"');
 
   await planTrip(page, { origin: "Atlantis, ZZ" });
-  await expect.poll(sent.text).toContain('"event":"trip_plan_failed"');
+  await expect.poll(sent.text, { timeout: 15_000 }).toContain('"event":"trip_plan_failed"');
   expect(sent.text()).toContain('"status":422');
 
   expect(sent.text()).not.toMatch(/Denver|Chicago|Atlantis/);
@@ -47,9 +47,10 @@ test("reports uncaught errors without the trip", async ({ page }) => {
   const sent = record(page);
   await page.goto("/");
   await planDefaultTrip(page);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  // A click on a place, which Sentry would keep as the trail to the error if it recorded clicks.
+  await page.getByTitle(/Denver/).first().click();
   await page.evaluate(() => void setTimeout(() => { throw new Error("thrown by a test"); }));
-  await expect.poll(sent.text).toContain("thrown by a test");
+  await expect.poll(sent.text, { timeout: 15_000 }).toContain("thrown by a test");
 
   expect(sent.text()).not.toMatch(/Denver|Chicago/);
 });

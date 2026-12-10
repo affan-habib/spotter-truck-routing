@@ -5,6 +5,7 @@ export function start(dsn: string) {
   init({
     dsn,
     environment: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.NODE_ENV,
+    release: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA,
     // Reports say what failed and where in the code, not who was travelling or to where (ADR-0014).
     dataCollection: {
       userInfo: false,
@@ -14,8 +15,12 @@ export function start(dsn: string) {
       urlQueryParams: false,
       stackFrameVariables: false,
     },
-    // The trail of clicks before an error would name buttons after the places of the trip.
-    integrations: [breadcrumbsIntegration({ dom: false })],
+    integrations: (defaults) => [
+      // PostHog counts visits; this would send Sentry a session for each one.
+      ...defaults.filter(({ name }) => name !== "BrowserSession"),
+      // The trail of clicks before an error would name buttons after the places of the trip.
+      breadcrumbsIntegration({ dom: false }),
+    ],
   });
 }
 

@@ -1,4 +1,5 @@
 import type { PostHog } from "posthog-js/dist/module.slim.no-external";
+import { afterLoad } from "./afterLoad";
 
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
@@ -8,6 +9,7 @@ const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
  * the driver and the planning service (ADR-0014).
  */
 interface Events {
+  /** `distance_miles` is rounded to 50, so that it does not point at a destination. */
   trip_planned: { routes: number; distance_miles: number; worst_level: string; load_weight_lb: number; seconds: number };
   /** `status` is the HTTP status, or null when the service did not answer. */
   trip_plan_failed: { status: number | null; seconds: number };
@@ -18,7 +20,8 @@ let client: Promise<PostHog | null> | null = null;
 /** Starts counting visits. Without a key it does nothing, and PostHog is not even downloaded. */
 export function startAnalytics() {
   if (!KEY || client) return;
-  client = import("posthog-js/dist/module.slim.no-external")
+  client = afterLoad()
+    .then(() => import("posthog-js/dist/module.slim.no-external"))
     .then(({ default: posthog }) => {
       posthog.init(KEY, {
         api_host: HOST,

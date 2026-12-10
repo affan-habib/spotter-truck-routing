@@ -1,3 +1,5 @@
+import { afterLoad } from "./afterLoad";
+
 const DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
 let sentry: Promise<typeof import("./sentryClient") | null> | null = null;
@@ -12,7 +14,8 @@ export function startErrorReporting() {
   const onRejection = (event: PromiseRejectionEvent) => reportToSentry(event.reason);
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onRejection);
-  sentry = import("./sentryClient")
+  sentry = afterLoad()
+    .then(() => import("./sentryClient"))
     .then((client) => {
       client.start(DSN); // from here on Sentry listens for both itself
       return client;
@@ -24,7 +27,7 @@ export function startErrorReporting() {
     });
 }
 
-/** Reports an error the app handled. Uncaught ones are reported by themselves. */
+/** Reports an error nobody expected that the app caught. Uncaught ones are reported by themselves. */
 export function reportToSentry(error: unknown) {
-  void sentry?.then((client) => client?.captureException(error));
+  void sentry?.then((client) => client?.captureException(error, { mechanism: { handled: false } }));
 }

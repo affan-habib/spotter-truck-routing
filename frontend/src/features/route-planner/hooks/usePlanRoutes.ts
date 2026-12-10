@@ -53,7 +53,7 @@ export function usePlanRoutes() {
       const best = next.routes.find((r) => r.id === next.recommended_route_id);
       track("trip_planned", {
         routes: next.routes.length,
-        distance_miles: Math.round(best?.distance_miles ?? 0),
+        distance_miles: Math.round((best?.distance_miles ?? 0) / 50) * 50,
         worst_level: best?.summary.worst_level ?? "unknown",
         load_weight_lb: next.load_weight_lb,
         seconds: seconds(),

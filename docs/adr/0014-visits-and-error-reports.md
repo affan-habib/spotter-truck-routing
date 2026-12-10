@@ -31,7 +31,7 @@ Chosen option: "option 1", because each is built for its half, and both are free
 - **Off by default.** Each needs a key from the environment. Development, tests and forks send
   nothing.
 - **PostHog, in the browser:** page views, time on the page, and two events. `trip_planned` has the
-  number of routes, the distance, the worst risk level, the load and the wait; `trip_plan_failed`
+  number of routes, the distance to the nearest 50 miles, the worst risk level, the load and the wait; `trip_plan_failed`
   has the HTTP status and the wait. Automatic click capture and session recording are off, because
   both would read places from the page.
 - **Visitors are anonymous.** A random id in the browser's local storage recognises a returning
@@ -40,9 +40,9 @@ Chosen option: "option 1", because each is built for its half, and both are free
 - **Sentry, in the browser:** uncaught errors and rendering errors. Expected planning failures are
   PostHog events instead. The trail of clicks is off, because buttons are named after places.
 - **Sentry, in the API:** unexpected errors, and plans that fail because a provider failed or is over
-  its quota. Request bodies, headers, client addresses and the values of variables are not sent.
+  its quota, at most once every ten minutes for each provider. Request bodies, headers, client addresses and the values of variables are not sent.
   Sentry does not record calls to the providers, whose URLs contain places and the TomTom key.
-- **Both load after the page,** in files of their own, so the first load grows by less than 1 kB.
+- **Both load once the page has loaded,** in files of their own, so the first load grows by less than 1 kB.
   Errors thrown before Sentry is ready are kept and sent.
 - **Source maps** are uploaded to Sentry and then deleted when the build has `SENTRY_AUTH_TOKEN`,
   `SENTRY_ORG` and `SENTRY_PROJECT`. Without them, browser stack traces show minified code.
@@ -53,14 +53,15 @@ Chosen option: "option 1", because each is built for its half, and both are free
 - Good, because a leak of either account reveals no trips.
 - Bad, because some browsers and extensions block both, so visits are undercounted.
 - Bad, because an error report does not say which trip caused it.
+- Bad, because the city PostHog derives can be near where a driver starts.
 - Bad, because local storage is still storage on the visitor's device. A public launch in the EU
   needs a legal check on consent first.
 
 ### Confirmation
 
 `e2e/telemetry.spec.ts` reads everything the browser sends to both services while trips are
-planned, fail and crash, and checks that no place is in it. `test_error_reports.py` does the same
-for the API.
+planned, when one fails and when an error is thrown, and checks that no place is in it.
+`test_error_reports.py` does the same for the API, through its real WSGI entry point.
 
 ## Pros and cons of the options
 
