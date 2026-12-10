@@ -78,22 +78,47 @@ test("shows times in the origin's time zone", async ({ browser }) => {
   const context = await browser.newContext({ timezoneId: "Asia/Karachi", viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   await page.goto("/");
-  await page.getByText("Schedule").click();
-  await page.getByLabel("Departure day").selectOption({ label: "Tomorrow" });
-  await page.getByLabel("Departure time").selectOption({ label: "6:15 AM" });
-  const chosen = Number(await page.getByLabel("Departure time").inputValue());
+  await page.getByRole("button", { name: /^Departure/ }).click();
+  const picker = page.getByRole("dialog", { name: "Departure" });
+  for (const choice of ["Tomorrow", "6", "15", "AM"]) await picker.getByRole("option", { name: choice, exact: true }).click();
+  await picker.getByRole("button", { name: "Set time" }).click();
+  const field = page.getByRole("button", { name: "Departure Tomorrow, 6:15 AM" });
+  await expect(field).toBeFocused();
+  const chosen = await page.evaluate(() => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return tomorrow.setHours(6, 15, 0, 0);
+  });
   await planDefaultTrip(page);
 
   const expected = new Date(chosen).toLocaleString("en-US", {
     timeZone: "America/Denver", weekday: "short", hour: "numeric", minute: "2-digit",
   }).replace(/\s/g, " ");
   await expect(page.getByRole("list", { name: "Trip details" })).toContainText(`Leave ${expected}`);
-  await expect(page.getByText("Times in Mountain Time (origin)").filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/^Times in/)).toHaveCount(0); // said only when they are not the origin's
   await context.close();
 });
 
 test("leaves now unless a time is scheduled", async ({ page }) => {
-  await expect(page.getByRole("radio", { name: "Leave now" })).toBeChecked();
+  const departureField = page.getByRole("button", { name: /^Departure/ });
+  const picker = page.getByRole("dialog", { name: "Departure" });
+  await expect(departureField).toHaveText(/^Today, /);
+
+  // With the keyboard, and by scrolling a wheel.
+  await departureField.press("Enter");
+  const day = picker.getByRole("listbox", { name: "Day" });
+  await day.press("End");
+  await picker.getByRole("listbox", { name: "Hour" }).press("Home");
+  await picker.getByRole("listbox", { name: "AM or PM" }).press("ArrowUp");
+  await picker.getByRole("listbox", { name: "Minute" }).evaluate((wheel) => wheel.scrollTo(0, 80));
+  await expect(picker.getByRole("option", { name: "30", exact: true })).toHaveAttribute("aria-selected", "true");
+  await picker.getByRole("button", { name: "Set time" }).click();
+  await expect(departureField).toContainText(", 12:30 AM");
+
+  await departureField.press("Enter");
+  await picker.getByRole("button", { name: "Leave now" }).click();
+  await expect(departureField).toHaveText(/^Today, /);
+
   const sent = page.waitForRequest((request) => request.url().endsWith("/routes/plan/") && request.method() === "POST");
   await planDefaultTrip(page);
   const departure = Date.parse((await sent).postDataJSON().departure_time);
@@ -177,7 +202,12 @@ test("lists the keyboard shortcuts and can turn them off", async ({ page }) => {
   await page.keyboard.press("]");
   await expect(slider).toHaveValue("0");
 
-  await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  const button = page.getByRole("button", { name: "Keyboard shortcuts" });
+  const tooltip = button.getByText("Keyboard shortcuts");
+  await expect(tooltip).toBeHidden();
+  await button.hover();
+  await expect(tooltip).toBeVisible();
+  await button.click();
   await dialog.getByLabel("Enable single-key shortcuts").check();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -291,6 +321,35 @@ test("says what the place search is doing, and accepts what was typed", async ({
   await expect(options).toHaveText(["Use “Chicago”"]);
 });
 
+test("starts a trip at the driver's own position", async ({ page, context }) => {
+  const origin = page.getByLabel("Origin");
+  const option = page.getByRole("option", { name: "Use my current location" });
+
+  await page.getByLabel("Destination").focus();
+  await expect(option).toHaveCount(0);
+
+  // Without permission, the page says so and typing still works.
+  await origin.click();
+  await option.click();
+  await expect(page.getByText(/^Your browser is blocking your location/)).toBeVisible();
+  await origin.fill("x");
+  await expect(page.getByText(/^Your browser is blocking your location/)).toHaveCount(0);
+  await expect(option).toHaveCount(0);
+
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 23.8103, longitude: 90.4125 });
+  await origin.fill("");
+  await option.click();
+  await expect(page.getByText(/^Trips can only start in the United States/)).toBeVisible();
+
+  await context.setGeolocation({ latitude: 39.74, longitude: -104.98 });
+  await page.reload();
+  await origin.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(origin).toHaveValue("Denver, CO");
+});
+
 test("plans a trip when suggestions are not available", async ({ page }) => {
   await page.route("**/api/places/suggest/**", (route) => route.abort());
   await planDefaultTrip(page);
@@ -316,7 +375,7 @@ test("explains a long wait, until the plan arrives", async ({ page }) => {
   });
   await page.clock.install();
   await planTrip(page);
-  await expect(page.getByRole("button", { name: "Planning routes…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Finding routes…" })).toBeDisabled();
   await expect(message).toHaveCount(0);
 
   await page.clock.fastForward(9_000);

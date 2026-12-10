@@ -1,53 +1,93 @@
-import { useState, type ReactNode, type Ref, type SelectHTMLAttributes } from "react";
-import { dayOptions, moveToDay, nextHour, startOfDay, timeOptions, type DepartureOption } from "../lib/departure";
-import { SegmentedControl } from "./SegmentedControl";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { formatDeparture } from "../lib/departure";
+import { isCompactLayout } from "../lib/layout";
+import { DeparturePicker } from "./DeparturePicker";
+import { FieldIcon } from "./FieldIcon";
 
 interface Props {
   /** Epoch milliseconds, or null to leave at the moment the trip is planned. */
   value: number | null;
   onChange: (value: number | null) => void;
-  /** The id, styling and error attributes shared by every field of the form. */
-  fieldProps: SelectHTMLAttributes<HTMLSelectElement> & { id: string };
+  /** The id and styling shared by every field of the form. */
+  id: string;
+  className: string;
   error: ReactNode;
-  /** Receives the time select, which takes focus when the departure is not valid. */
-  timeRef: Ref<HTMLSelectElement>;
+  errorId: string;
+  /** Receives the field, which takes focus when the departure is not valid. */
+  buttonRef: (el: HTMLButtonElement | null) => void;
 }
 
-const MODES = [
-  { value: "now", label: "Leave now" },
-  { value: "later", label: "Schedule" },
-] as const;
+/** Room to keep between the picker and the edge of the window, in pixels. */
+const MARGIN = 12;
+/** The picker's height on large screens, and the least width its columns need. */
+const PICKER_HEIGHT = 290;
+const PICKER_WIDTH = 320;
 
-/** Leave now, or on a chosen day and time. Native selects open the phone's own picker. */
-export function DepartureField({ value, onChange, fieldProps, error, timeRef }: Props) {
-  // Read again when a list is about to open, so a page left open does not offer times that passed.
-  const [now, setNow] = useState(() => Date.now());
-  const refresh = () => setNow(Date.now());
+/**
+ * One field that shows when the trip leaves: the current time, or the time that was set. It opens a picker in a modal dialog: under the field
+ * on large screens, and as a sheet at the bottom of the screen on small ones.
+ */
+export function DepartureField({ value, onChange, id, className, error, errorId, buttonRef }: Props) {
+  // The time when the picker was opened; it offers what is still to come from then on.
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
+  const [position, setPosition] = useState<CSSProperties>({});
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const isOpen = openedAt !== null;
+  const minute = useCurrentMinute();
+
+  // Before the picker's own effects, which scroll its wheels: nothing scrolls in a closed dialog.
+  useLayoutEffect(() => {
+    if (isOpen) dialogRef.current?.showModal();
+  }, [isOpen]);
+
+  function open(field: HTMLElement) {
+    setOpenedAt(Date.now());
+    if (isCompactLayout()) return setPosition({});
+    const box = field.getBoundingClientRect();
+    const top = Math.max(MARGIN, Math.min(box.bottom + 6, window.innerHeight - MARGIN - PICKER_HEIGHT));
+    setPosition({ top, left: box.left, width: Math.max(box.width, PICKER_WIDTH) });
+  }
+
+  function close() {
+    dialogRef.current?.close(); // gives the focus back to the field
+    setOpenedAt(null); // at once, because the close event comes later and the field can be pressed before it
+  }
 
   return (
-    <div>
-      <SegmentedControl legend="Departure" name={`${fieldProps.id}-mode`} options={MODES} value={value === null ? "now" : "later"}
-        onChange={(mode) => {
-          refresh();
-          onChange(mode === "now" ? null : nextHour(Date.now()));
-        }} />
-      {value !== null && (
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <select aria-label="Departure day" className={fieldProps.className} value={startOfDay(value)} onFocus={refresh}
-            onChange={(e) => onChange(moveToDay(value, Number(e.target.value), Date.now()))}>
-            <Options options={dayOptions(now, value)} />
-          </select>
-          <select {...fieldProps} aria-label="Departure time" value={value} onFocus={refresh} ref={timeRef}
-            onChange={(e) => onChange(Number(e.target.value))}>
-            <Options options={timeOptions(now, value)} />
-          </select>
-        </div>
-      )}
+    <div className="text-sm font-medium text-ink">
+      <span id={`${id}-label`}>Departure</span>
+      <FieldIcon icon="departure">
+        <button type="button" id={id} ref={buttonRef} onClick={(e) => open(e.currentTarget)}
+          aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-value`} aria-describedby={error ? errorId : undefined}
+          className={`${className} cursor-pointer truncate text-left ${error ? "border-red-600" : ""}`}>
+          <span id={`${id}-value`}>{formatDeparture(value ?? minute, minute)}</span>
+        </button>
+      </FieldIcon>
       {error}
+      {isOpen && (
+        <dialog ref={dialogRef} aria-label="Departure" style={position} onClose={() => setOpenedAt(null)}
+          // A click outside the picker lands on the <dialog> itself.
+          onClick={(e) => e.target === e.currentTarget && close()}
+          className="departure-dialog bg-white p-0 text-ink shadow-2xl">
+          <DeparturePicker value={value} now={openedAt}
+            onChoose={(chosen) => {
+              onChange(chosen);
+              close();
+            }} />
+        </dialog>
+      )}
     </div>
   );
 }
 
-function Options({ options }: { options: DepartureOption[] }) {
-  return options.map(({ ms, label }) => <option key={ms} value={ms}>{label}</option>);
+/** The current time, in steps of one minute. */
+function useCurrentMinute(): number {
+  const [minute, setMinute] = useState(currentMinute);
+  useEffect(() => {
+    const timer = window.setInterval(() => setMinute(currentMinute()), 1_000); // renders only when the minute changes
+    return () => window.clearInterval(timer);
+  }, []);
+  return minute;
 }
+
+const currentMinute = () => Math.floor(Date.now() / 60_000) * 60_000;

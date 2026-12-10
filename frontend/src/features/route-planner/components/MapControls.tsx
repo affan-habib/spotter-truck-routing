@@ -17,7 +17,7 @@ export function MapControls({ showHeatmap, onShowHeatmapChange, routesInView, on
         <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-ink shadow-md
           hover:bg-neutral-100 has-focus-visible:ring-2 has-focus-visible:ring-blue-600">
           <input type="checkbox" checked={showHeatmap} onChange={(e) => onShowHeatmapChange(e.target.checked)}
-            aria-keyshortcuts="H" className="size-4 accent-ink outline-none" />
+            aria-keyshortcuts="H" className="size-4 accent-accent outline-none" />
           Weather heatmap
         </label>
         {!routesInView && (

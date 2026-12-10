@@ -80,7 +80,7 @@ export function RoutePlanner() {
 
   const recommended = plan?.routes.find((r) => r.id === plan.recommended_route_id);
   const status = pending
-    ? slow ? SLOW_MESSAGE : "Planning routes…"
+    ? slow ? SLOW_MESSAGE : "Finding routes…"
     : !error && plan && recommended
       ? `${plan.routes.length} ${plan.routes.length === 1 ? "route" : "routes"} found. ${recommended.name} is recommended.`
       : "";
@@ -94,7 +94,7 @@ export function RoutePlanner() {
         Skip to map
       </a>
 
-      <PlannerHeader zone={zone} onShowShortcuts={() => setHelpOpen(true)} />
+      <PlannerHeader onShowShortcuts={() => setHelpOpen(true)} />
 
       {/* One set of components for every screen size (ADR-0010). Large screens show three
           columns that scroll on their own. Small screens stack everything in one scrolling page:
@@ -109,9 +109,8 @@ export function RoutePlanner() {
               <div className={dimmed}>
                 <TripSummary plan={plan} zone={zone} editing={editing} onEditingChange={setEditing} onEditPlace={editPlace}
                   headingRef={headingRef} />
-                <p className="mt-2 text-xs text-neutral-600 md:hidden">
-                  Times in {zone.label} ({zone.isOrigin ? "origin" : "your time zone"})
-                </p>
+                {/* Only when the origin's zone is not known, because the times are then not the origin's. */}
+                {!zone.isOrigin && <p className="mt-2 text-xs text-neutral-600">Times in {zone.label} (your time zone)</p>}
               </div>
             )}
             <div id="trip-form" ref={formRef} hidden={!formOpen} className="mx-auto w-full max-w-xl lg:max-w-none">
@@ -168,7 +167,7 @@ export function RoutePlanner() {
             {pending && (
               <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2
                 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white shadow-lg">
-                Planning routes…
+                Finding routes…
               </div>
             )}
           </div>
@@ -187,15 +186,6 @@ export function RoutePlanner() {
           </div>
         )}
       </main>
-
-      {/* The header has no room for this on small screens. Without it, shortcuts that were turned
-          off could not be turned on again there, since "?" is off too. */}
-      <footer className="border-t border-neutral-200 p-2 text-center lg:hidden">
-        <button type="button" onClick={() => setHelpOpen(true)}
-          className="min-h-11 rounded-full px-4 text-sm font-medium text-neutral-600 hover:bg-neutral-100 focus-ring">
-          Keyboard shortcuts
-        </button>
-      </footer>
 
       <p role="status" className="sr-only">{status}</p>
       <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)}

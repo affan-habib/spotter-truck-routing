@@ -231,7 +231,8 @@ function RouteLayer({ route, selected, recommended, onSelect, timeZone }: {
     <Tooltip sticky>
       <strong>{route.name}</strong>{recommended ? " (recommended)" : ""}<br />
       {formatMiles(route.distance_miles)} · {formatDuration(route.duration_minutes)}<br />
-      Highest risk: {RISK_LABEL[route.summary.worst_level]}
+      Highest risk: {RISK_LABEL[route.summary.worst_level]}<br />
+      Average risk: {route.summary.average_risk.toFixed(2)} of 4
     </Tooltip>
   );
 

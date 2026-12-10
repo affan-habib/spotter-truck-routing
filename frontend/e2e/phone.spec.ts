@@ -11,7 +11,7 @@ test("brings the results into view after planning on a phone", async ({ page }) 
   await planDefaultTrip(page);
 
   // The form folds into the trip summary, and everything needed to choose and play is on screen.
-  await expect(page.getByRole("button", { name: "Plan routes" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Find the safest route" })).toBeHidden();
   const picker = page.getByRole("radiogroup", { name: "Route", exact: true });
   await expect(picker.getByRole("radio")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Edit trip" })).toBeInViewport({ ratio: 1 });
@@ -51,7 +51,7 @@ test("loads without moving the page", async ({ page }) => {
     }).observe({ type: "layout-shift", buffered: true });
   });
   await page.reload();
-  await expect(page.getByRole("button", { name: "Plan routes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Find the safest route" })).toBeVisible();
   await expect(page.locator(".leaflet-container")).toBeVisible();
   await page.waitForTimeout(300); // shifts are reported just after the frame that caused them
 
@@ -64,6 +64,6 @@ test("shows an error next to the form", async ({ page }) => {
   await planTrip(page, { origin: "Atlantis, ZZ" });
 
   await expect(page.getByRole("alert").filter({ hasText: "We couldn't find" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Plan routes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Find the safest route" })).toBeVisible();
   await expect(routeCards(page)).toHaveCount(0);
 });

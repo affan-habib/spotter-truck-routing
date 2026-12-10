@@ -21,6 +21,11 @@ export function TripSummary({ plan, zone, editing, onEditingChange, onEditPlace,
   return (
     <div>
       <div className="flex items-center gap-3">
+        <svg width="12" height="52" viewBox="0 0 12 52" aria-hidden className="shrink-0 text-ink">
+          <circle cx="6" cy="8" r="4.5" fill="currentColor" />
+          <path d="M6 15v20" stroke="#9ca3af" strokeWidth="2" />
+          <rect x="1.5" y="39" width="9" height="9" fill="currentColor" />
+        </svg>
         <h2 ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 text-base font-semibold leading-7 tracking-tight text-ink outline-none">
           {/* A larger target for the mouse and touch; the button beside it does the same for everyone. */}
           <span className={placeClass} title={plan.origin.name} onClick={() => onEditPlace("origin")}>{plan.origin.name}</span>

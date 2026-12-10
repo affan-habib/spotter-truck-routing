@@ -15,7 +15,7 @@ export default function PlannerError({ error, retry }: { error: unknown; retry: 
         The route planner hit an unexpected error. You may need to enter your trip again.
       </p>
       <button type="button" onClick={() => retry()}
-        className="min-h-12 rounded-lg bg-ink px-5 text-base font-medium text-white hover:bg-neutral-700 focus-ring">
+        className="min-h-12 rounded-lg bg-accent px-5 text-base font-medium text-white hover:bg-accent-dark focus-ring">
         Try again
       </button>
     </main>

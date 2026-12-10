@@ -4,6 +4,7 @@
  * The Django API is pointed here through TOMTOM_BASE_URL and OPEN_METEO_BASE_URL. Answers are
  * computed from each request, so they stay valid whatever the date:
  * - place suggestions are the names in that file that start with the typed text;
+ * - reverse geocoding names the nearest of those places within 50 miles, and is in Bangladesh otherwise;
  * - geocoding looks the query up in ../fixtures/places.json, ignoring a trailing ZIP code;
  * - routing returns a direct route plus alternatives that curve north and south, at 55 mph;
  * - the forecast is calm except for a snowstorm between Denver and Chicago that lasts for the
@@ -104,6 +105,12 @@ function geocode(query) {
   };
 }
 
+function reverseGeocode(position) {
+  const point = position.split(",").map(Number);
+  const place = Object.values(PLACES).find(({ lat, lon }) => milesBetween(point, [lat, lon]) < 50);
+  return { addresses: [{ address: place ? { countryCode: "US", freeformAddress: place.name } : { countryCode: "BD", freeformAddress: "Dhaka" } }] };
+}
+
 function suggest(text) {
   const names = Object.values(PLACES).map((place) => place.name);
   return {
@@ -196,6 +203,7 @@ async function handle(req, res) {
   }
   let match;
   if ((match = path.match(/^\/search\/2\/geocode\/(.+)\.json$/))) return send(res, 200, geocode(match[1]));
+  if ((match = path.match(/^\/search\/2\/reverseGeocode\/(.+)\.json$/))) return send(res, 200, reverseGeocode(match[1]));
   if ((match = path.match(/^\/search\/2\/search\/(.+)\.json$/))) return send(res, 200, suggest(match[1]));
   if ((match = path.match(/^\/routing\/1\/calculateRoute\/([^/]+)\/json$/))) {
     return send(res, 200, calculateRoute(match[1], Number(url.searchParams.get("maxAlternatives") ?? 0)));

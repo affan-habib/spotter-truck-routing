@@ -42,7 +42,7 @@ export function PlaybackBar({
       <div className="flex items-center gap-3">
         <button type="button" onClick={playing ? onPause : onPlay} aria-keyshortcuts="P"
           aria-label={playing ? "Pause trip" : "Play trip"}
-          className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-ink text-white hover:bg-neutral-700 focus-ring">
+          className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-dark focus-ring">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             {playing
               ? <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
@@ -74,7 +74,7 @@ export function PlaybackBar({
         <div aria-hidden className="pointer-events-none absolute inset-x-3 top-1/2 h-2 -translate-y-1/2 overflow-hidden rounded-full bg-neutral-200">
           <div style={{ width: `${tripShare * 100}%` }} className="h-full overflow-hidden">
             <div style={{ width: `${Math.max(1, track.arrivalHour / maxHour) * 100}%` }} className="h-full">
-              <RiskStrip track={track} by="hours" className="h-full" />
+              <RiskStrip track={track} className="h-full" />
             </div>
           </div>
         </div>

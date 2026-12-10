@@ -49,7 +49,7 @@ export function ShortcutsDialog({ open, onClose, enabled, onEnabledChange }: Pro
         </p>
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={enabled} onChange={(e) => onEnabledChange(e.target.checked)}
-            className="h-4 w-4 accent-ink" />
+            className="h-4 w-4 accent-accent" />
           Enable single-key shortcuts
         </label>
         <dl className={`divide-y divide-neutral-100 text-sm ${enabled ? "" : "opacity-50"}`}>

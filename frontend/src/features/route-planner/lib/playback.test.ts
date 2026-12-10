@@ -41,6 +41,14 @@ describe("the truck's position", () => {
     route.geometry = route.geometry.map(([lat, lng]) => [lat, -200 - lng]);
     expect(truckAt(buildTrack(route, DEPARTURE), 0.5).facing).toBe("west");
   });
+
+  it("keeps facing the same way where the road turns back for a while", () => {
+    const route = testRoute("a", ["low", "low", "low", "low"]);
+    const [start, , , end] = route.geometry;
+    route.geometry = [start, [40.1, start[1] + 1.5], [40.2, start[1] + 0.8], end];
+    const winding = buildTrack(route, DEPARTURE);
+    for (let hour = 0; hour <= 3; hour += 0.1) expect(truckAt(winding, hour).facing).toBe("east");
+  });
 });
 
 describe("stretches", () => {

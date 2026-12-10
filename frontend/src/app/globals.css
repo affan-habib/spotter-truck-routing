@@ -3,10 +3,13 @@
 /*
  * Type: one clean sans-serif (Inter) with strong weight contrast. Bold with tight tracking for
  * the number or name that matters, medium for labels and controls, regular for everything else.
- * Colour is near-black on white; other colours are kept for risk levels and routes.
+ * Colour is near-black on white, with one teal accent for the main action and for chosen options.
+ * Other colours are kept for risk levels and routes. White on the accent has a contrast of 4.8:1.
  */
 @theme inline {
   --color-ink: #0b0f17;
+  --color-accent: #008080;
+  --color-accent-dark: #006666;
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -17,7 +20,7 @@ body {
   font-family: var(--font-inter), system-ui, sans-serif;
 }
 
-/* One focus style for every control: visible on white, on grey and on the black header. */
+/* One focus style for every control: visible on white and on grey. */
 @utility focus-ring {
   outline: none;
   &:focus-visible {
@@ -93,6 +96,45 @@ body {
 
 .truck-wind[hidden] {
   display: none;
+}
+
+/* The departure picker: a sheet at the bottom of small screens, a popover where its field is on
+   large ones (the field sets the position). */
+.departure-dialog {
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 85dvh;
+  border-radius: 1rem 1rem 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.departure-dialog::backdrop {
+  background: rgb(11 15 23 / 0.4);
+}
+
+@media (width >= 64rem) {
+  .departure-dialog {
+    margin: 0;
+    border: 1px solid #e5e5e5;
+    border-radius: 0.75rem;
+  }
+
+  .departure-dialog::backdrop {
+    background: transparent;
+  }
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .departure-dialog {
+    animation: sheet-in 0.2s ease-out;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 /* The padding enlarges the tap target beyond the visible pill. */

@@ -2,11 +2,12 @@
 
 import { use, useId, useRef, useState, type FormEvent } from "react";
 import { browser } from "react-dom";
-import { SAMPLE_INTERVALS, type PlanRequest, type SampleInterval } from "../api/types";
+import type { PlanRequest, SampleInterval } from "../api/types";
 import { MAX_LOAD_LB, validateTrip, type TripErrors, type TripField } from "../lib/tripForm";
 import { DepartureField } from "./DepartureField";
+import { FieldIcon } from "./FieldIcon";
+import { IntervalField } from "./IntervalField";
 import { PlaceField } from "./PlaceField";
-import { SegmentedControl } from "./SegmentedControl";
 
 interface Props {
   pending: boolean;
@@ -18,8 +19,8 @@ interface Props {
 
 // 16px text on small screens stops iOS Safari from zooming into a focused field.
 const inputClass =
-  "mt-1 block min-h-12 w-full rounded-lg border-2 border-transparent bg-neutral-100 px-3 text-base font-normal text-ink " +
-  "placeholder:text-neutral-500 lg:min-h-11 lg:text-sm focus:border-ink focus:bg-white focus:outline-none aria-[invalid=true]:border-red-600";
+  "block min-h-12 w-full rounded-lg border-2 border-transparent bg-neutral-100 pl-10 pr-3 text-base font-normal text-ink " +
+  "placeholder:text-neutral-500 lg:min-h-11 lg:text-sm focus:border-accent focus:bg-white focus:outline-none aria-[invalid=true]:border-red-600";
 
 export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Props) {
   // The departure choices start at the current time in the viewer's time zone, which only the
@@ -33,7 +34,7 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
   const [load, setLoad] = useState("36000");
   const [interval, setSampleInterval] = useState<SampleInterval>(25);
   const [errors, setErrors] = useState<TripErrors>({});
-  const fieldRefs = useRef<Partial<Record<TripField, HTMLInputElement | HTMLSelectElement | null>>>({});
+  const fieldRefs = useRef<Partial<Record<TripField, HTMLInputElement | HTMLButtonElement | null>>>({});
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -72,15 +73,15 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="text-lg font-semibold tracking-tight text-ink">Plan a trip</h2>
+      <h2 id={`${id}-title`} className="sr-only">Plan a trip</h2>
       <div className="grid gap-3">
-        <PlaceField label="Origin" value={origin} onChange={(value) => edit("origin", setOrigin, value)}
+        <PlaceField label="Origin" icon="origin" offerLocation value={origin} onChange={(value) => edit("origin", setOrigin, value)}
           fieldProps={fieldProps("origin")} error={errorText("origin")}
           inputRef={(el) => {
             fieldRefs.current.origin = el;
             originRef?.(el);
           }} />
-        <PlaceField label="Destination" value={destination} onChange={(value) => edit("destination", setDestination, value)}
+        <PlaceField label="Destination" icon="destination" value={destination} onChange={(value) => edit("destination", setDestination, value)}
           fieldProps={fieldProps("destination")} error={errorText("destination")}
           inputRef={(el) => {
             fieldRefs.current.destination = el;
@@ -88,21 +89,22 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
           }} />
       </div>
       <DepartureField value={departure} onChange={(value) => edit("departure", setDeparture, value)}
-        fieldProps={fieldProps("departure")} error={errorText("departure")}
-        timeRef={(el) => { fieldRefs.current.departure = el; }} />
+        id={`${id}-departure`} className={inputClass} error={errorText("departure")} errorId={`${id}-departure-error`}
+        buttonRef={(el) => { fieldRefs.current.departure = el; }} />
       <label className="block text-sm font-medium text-ink">
         Load weight (lb)
-        <input {...fieldProps("load")} type="number" inputMode="numeric" min={1} max={MAX_LOAD_LB} step={500}
-          value={load} required onChange={(e) => edit("load", setLoad, e.target.value)}
-          ref={(el) => { fieldRefs.current.load = el; }} />
+        <FieldIcon icon="load">
+          <input {...fieldProps("load")} type="number" inputMode="numeric" min={1} max={MAX_LOAD_LB} step={500}
+            value={load} required onChange={(e) => edit("load", setLoad, e.target.value)}
+            ref={(el) => { fieldRefs.current.load = el; }} />
+        </FieldIcon>
         {errorText("load")}
       </label>
-      <SegmentedControl legend="Check the weather every" name={`${id}-interval`} value={interval} onChange={setSampleInterval}
-        options={SAMPLE_INTERVALS.map((miles) => ({ value: miles, label: `${miles} miles` }))} />
+      <IntervalField value={interval} onChange={setSampleInterval} />
       <button type="submit" disabled={pending}
-        className="h-11 w-full rounded-lg bg-ink px-4 text-sm font-medium text-white hover:bg-neutral-700 focus-ring lg:h-10
+        className="h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-dark focus-ring lg:h-10
           disabled:cursor-wait disabled:opacity-70">
-        {pending ? "Planning routes…" : "Plan routes"}
+        {pending ? "Finding routes…" : "Find the safest route"}
       </button>
     </form>
   );
@@ -115,25 +117,23 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
 export function PlannerFormSkeleton() {
   return (
     <div className="space-y-4" aria-hidden>
-      <p className="text-lg font-semibold tracking-tight text-ink">Plan a trip</p>
       <div className="grid gap-3">
         <SkeletonField label="Origin" />
         <SkeletonField label="Destination" />
       </div>
-      <SkeletonField label="Departure" choices />
+      <SkeletonField label="Departure" />
       <SkeletonField label="Load weight (lb)" />
-      <SkeletonField label="Check the weather every" choices />
-      <div className="h-11 rounded-lg bg-ink/60 lg:h-10" />
+      <p className="flex min-h-9 items-center text-sm text-neutral-600">Weather every</p>
+      <div className="h-11 rounded-lg bg-accent/60 lg:h-10" />
     </div>
   );
 }
 
-/** `choices` has the height of a segmented control instead of an input's. */
-function SkeletonField({ label, choices = false }: { label: string; choices?: boolean }) {
+function SkeletonField({ label }: { label: string }) {
   return (
     <div className="text-sm font-medium text-ink">
       {label}
-      <div className={`mt-1 h-12 rounded-lg bg-neutral-100 motion-safe:animate-pulse ${choices ? "" : "lg:h-11"}`} />
+      <div className="mt-1 h-12 rounded-lg bg-neutral-100 motion-safe:animate-pulse lg:h-11" />
     </div>
   );
 }

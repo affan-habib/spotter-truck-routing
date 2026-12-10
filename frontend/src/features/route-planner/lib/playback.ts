@@ -8,8 +8,6 @@ import { RISK_SCORE, worseOf } from "./risk";
  */
 
 export const HOUR_MS = 3_600_000;
-/** Miles either side of the truck used to tell which way it is facing, to smooth out bends. */
-const FACING_MILES = 5;
 
 /** The road between two consecutive checkpoints, rated like the route summary: the worse end. */
 export interface Stretch {
@@ -30,6 +28,8 @@ export interface RouteTrack {
   /** Hours after departure at which the truck reaches each checkpoint. */
   etaHours: number[];
   arrivalHour: number;
+  /** The way the whole trip goes. One value for the trip, so the truck never turns around at a bend. */
+  facing: "east" | "west";
   stretches: Stretch[];
 }
 
@@ -37,7 +37,7 @@ export interface TruckState {
   hour: number;
   mile: number;
   position: LatLng;
-  facing: "east" | "west";
+  facing: RouteTrack["facing"];
   arrived: boolean;
   /** The checkpoint whose arrival time is closest; its reading is the weather at the truck. */
   checkpoint: Checkpoint;
@@ -57,6 +57,7 @@ export function buildTrack(route: RouteOption, departureTime: string): RouteTrac
     cumulative: line.map((mile) => mile * scale),
     etaHours,
     arrivalHour: etaHours[etaHours.length - 1],
+    facing: route.geometry[route.geometry.length - 1][1] < route.geometry[0][1] ? "west" : "east",
     stretches: route.checkpoints.slice(1).map((cp, i) => ({
       level: worseOf(route.checkpoints[i].risk_level, cp.risk_level),
       startMile: route.checkpoints[i].mile,
@@ -80,13 +81,11 @@ export function truckAt(track: RouteTrack, hour: number): TruckState {
   const t = span > 0 ? Math.min(1, Math.max(0, (hour - etaHours[previous]) / span)) : 1;
   const mile = checkpoints[previous].mile + (checkpoints[next].mile - checkpoints[previous].mile) * t;
 
-  const behind = pointAtMile(geometry, cumulative, mile - FACING_MILES);
-  const ahead = pointAtMile(geometry, cumulative, mile + FACING_MILES);
   return {
     hour,
     mile,
     position: pointAtMile(geometry, cumulative, mile),
-    facing: ahead[1] < behind[1] ? "west" : "east",
+    facing: track.facing,
     arrived,
     checkpoint: checkpoints[arrived || t >= 0.5 ? next : previous],
   };

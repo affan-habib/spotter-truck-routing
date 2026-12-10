@@ -8,7 +8,7 @@ export async function planTrip(page: Page, trip: { origin?: string; destination?
   if (await edit.isVisible()) await edit.click();
   await page.getByLabel("Origin").fill(trip.origin ?? "Denver, CO");
   await page.getByLabel("Destination").fill(trip.destination ?? "Chicago, IL");
-  await page.getByRole("button", { name: "Plan routes" }).click();
+  await page.getByRole("button", { name: "Find the safest route" }).click();
 }
 
 /** Plans the default trip and waits for its results. */
