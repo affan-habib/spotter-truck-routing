@@ -7,6 +7,7 @@
  * - reverse geocoding names the nearest of those places within 50 miles, and is in Bangladesh otherwise;
  * - geocoding looks the query up in ../fixtures/places.json, ignoring a trailing ZIP code;
  * - routing returns a direct route plus alternatives that curve north and south, at 55 mph;
+ * - visits (PostHog) and error reports (Sentry) from the browser are accepted and dropped;
  * - the forecast is calm except for a snowstorm between Denver and Chicago that lasts for the
  *   next 30 hours: 1.2 in/hr of snow, which is High risk.
  *
@@ -187,6 +188,10 @@ async function handle(req, res) {
   if (path === "/__stub/reset" && req.method === "POST") {
     failures = [];
     return send(res, 200, { armed: 0 });
+  }
+  if (path.startsWith("/posthog/") || path === "/api/1/envelope/") {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    return send(res, 200, {});
   }
   if (path.startsWith("/tiles/")) return send(res, 200, BLANK_TILE, "image/png");
 

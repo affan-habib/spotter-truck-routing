@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { API_URL, STUB_TOMTOM_KEY, STUB_URL, WEB_URL } from "./e2e/support/servers";
+import { API_URL, STUB_SENTRY_DSN, STUB_TOMTOM_KEY, STUB_URL, WEB_URL } from "./e2e/support/servers";
 
 /**
  * End-to-end tests drive the built frontend in Chromium against the real Django API. By
@@ -42,6 +42,7 @@ export default defineConfig({
         PLAN_THROTTLE_RATE: "1000/min",
         SUGGEST_THROTTLE_RATE: "1000/min",
         REDIS_URL: "",
+        SENTRY_DSN: "",
         // Live runs use TOMTOM_API_KEY from the environment, or the keyless fallback without it.
         TOMTOM_API_KEY: live ? (process.env.TOMTOM_API_KEY ?? "") : STUB_TOMTOM_KEY,
         TOMTOM_BASE_URL: live ? "" : STUB_URL,
@@ -60,6 +61,11 @@ export default defineConfig({
         NEXT_DIST_DIR: ".next-e2e",
         NEXT_PUBLIC_API_URL: `${API_URL}/api`,
         NEXT_PUBLIC_MAP_TILE_URL: `${STUB_URL}/tiles/{z}/{x}/{y}.png`,
+        // Visits and errors go to the stub, so that tests can read what leaves the browser.
+        NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e",
+        NEXT_PUBLIC_POSTHOG_HOST: `${STUB_URL}/posthog`,
+        NEXT_PUBLIC_SENTRY_DSN: STUB_SENTRY_DSN,
+        SENTRY_AUTH_TOKEN: "",
       },
     },
   ],

@@ -12,8 +12,11 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@sentry/browser": "^11.25.0",
+    "@sentry/nextjs": "^11.25.0",
     "leaflet": "^1.9.4",
     "next": "16.5.1",
+    "posthog-js": "^1.458.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-leaflet": "^5.0.0"

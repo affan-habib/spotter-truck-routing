@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { track } from "@/lib/analytics";
+import { reportToSentry } from "@/lib/errorReporting";
 import { planRoutes } from "../api/client";
 import { PlanError } from "../api/errors";
 import type { PlanRequest, PlanResponse } from "../api/types";
@@ -39,6 +41,8 @@ export function usePlanRoutes() {
     setPending(true);
     setSlow(false);
     setError(null);
+    const startedAt = performance.now();
+    const seconds = () => Math.round((performance.now() - startedAt) / 1000);
     const slowTimer = window.setTimeout(() => {
       if (!controller.signal.aborted) setSlow(true);
     }, SLOW_AFTER_MS);
@@ -46,9 +50,19 @@ export function usePlanRoutes() {
       const next = await planRoutes(req, controller.signal);
       if (controller.signal.aborted) return;
       setPlan(next);
+      const best = next.routes.find((r) => r.id === next.recommended_route_id);
+      track("trip_planned", {
+        routes: next.routes.length,
+        distance_miles: Math.round((best?.distance_miles ?? 0) / 50) * 50,
+        worst_level: best?.summary.worst_level ?? "unknown",
+        load_weight_lb: next.load_weight_lb,
+        seconds: seconds(),
+      });
     } catch (e) {
       if (controller.signal.aborted) return;
       setPlan(null);
+      track("trip_plan_failed", { status: e instanceof PlanError ? e.status : null, seconds: seconds() });
+      if (!(e instanceof PlanError)) reportToSentry(e);
       setError(
         e instanceof PlanError
           ? { message: e.message, retryable: e.retryable }

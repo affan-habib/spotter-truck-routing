@@ -1,11 +1,13 @@
 "use client"; // Error boundaries must be Client Components
 
 import { useEffect } from "react";
+import { reportToSentry } from "@/lib/errorReporting";
 
 /** Fallback for unexpected rendering errors; planning errors are handled inside the planner. */
 export default function PlannerError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    reportToSentry(error);
   }, [error]);
 
   return (

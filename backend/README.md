@@ -75,6 +75,7 @@ variables already set in the environment take precedence. See `.env.example` for
 | `SUGGEST_THROTTLE_RATE` | `30/min` | Place suggestion and position requests allowed per client address |
 | `PLACE_LOOKUP_DAILY_LIMIT` | `800` | Suggestions and position lookups sent to TomTom per UTC day, for all visitors. Counted per process without `REDIS_URL`. |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, for client addresses |
+| `SENTRY_DSN` | empty | Where error reports go ([ADR-0014](../docs/adr/0014-visits-and-error-reports.md)). Empty sends none. |
 | `TOMTOM_BASE_URL`, `OSRM_BASE_URL`, `NOMINATIM_BASE_URL`, `OPEN_METEO_BASE_URL`, `OPEN_METEO_GEOCODING_BASE_URL` | the public services | Provider base URLs; the end-to-end tests point them at a local stub |
 
 ## Deploy
@@ -87,7 +88,7 @@ uv run gunicorn config.wsgi --workers 2 --threads 8 --timeout 60
 ```
 
 Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `TOMTOM_API_KEY` and
-`TRUSTED_PROXY_COUNT`. Set `REDIS_URL` when running more than one instance, so the cache is
+`TRUSTED_PROXY_COUNT`, and `SENTRY_DSN` for error reports. Set `REDIS_URL` when running more than one instance, so the cache is
 shared.
 
 ## Layout

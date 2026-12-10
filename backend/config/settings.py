@@ -5,8 +5,13 @@ The API is stateless: it has no models and no database. Provider responses are c
 Django's cache, in process memory by default or in Redis when `REDIS_URL` is set.
 """
 
+import logging
 import os
 from pathlib import Path
+
+import sentry_sdk
+from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.utils import BadDsn
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -124,3 +129,37 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {"planning": {"handlers": ["console"], "level": "INFO"}},
 }
+
+
+# Error reports (ADR-0014). Without a DSN nothing is sent. Typed places, the driver's position,
+# client addresses and provider keys stay here. The automatic integrations are off because the
+# httpx one would record provider URLs, which contain most of those, and add tracing headers to
+# provider requests.
+def _without_chained_messages(event: dict, hint: dict) -> dict:
+    """Parsing errors quote what they could not parse, which can be a place or a position."""
+    for chained in event.get("exception", {}).get("values", [])[:-1]:
+        chained["value"] = ""
+    return event
+
+
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
+SENTRY_OPTIONS = {
+    "release": os.environ.get("RENDER_GIT_COMMIT"),
+    "auto_enabling_integrations": False,
+    "integrations": [DjangoIntegration()],
+    "before_send": _without_chained_messages,
+    "data_collection": {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "off"}},
+        "http_bodies": [],
+        "url_query_params": {"mode": "off"},
+        "stack_frame_variables": False,
+    },
+}
+if SENTRY_DSN:
+    try:
+        sentry_sdk.init(dsn=SENTRY_DSN, **SENTRY_OPTIONS)
+    except BadDsn:
+        # A typing mistake in an optional setting must not take the API down.
+        logging.getLogger(__name__).error("SENTRY_DSN is not a valid DSN: errors are not reported")
