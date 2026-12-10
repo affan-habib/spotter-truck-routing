@@ -14,8 +14,7 @@ test("recommends the route that avoids the storm and credits the data sources", 
   const cards = routeCards(page);
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(0)).toHaveAccessibleName(/^Route B, recommended\. .*Highest risk Low,/);
-  await expect(cards.nth(2)).toHaveAccessibleName(/^Route A\. .* mi of High risk from mile \d+\. Highest risk High,/);
-  await expect(page.getByText(/^Route B avoids \d+ mi of High risk on Route A\. It takes \d+ min longer\.$/).filter({ visible: true })).toBeVisible();
+  await expect(cards.nth(2)).toHaveAccessibleName(/^Route A, fastest\. .* mi of High risk from mile \d+\. Highest risk High,/);
 
   await expect(page.locator("canvas.leaflet-image-layer")).toBeVisible();
   for (const source of ["TomTom Routing API (truck)", "TomTom Search API", "Open-Meteo (CC BY 4.0)"]) {
@@ -45,10 +44,10 @@ test("names every route on the map, and a name selects its route", async ({ page
   await planDefaultTrip(page);
   const labels = page.locator(".route-label");
   await expect(labels).toHaveCount(3);
-  await expect(page.locator(".route-label-selected")).toHaveText(/^B/);
+  await expect(page.locator(".route-label-selected")).toHaveText("Route B");
 
-  await labels.filter({ hasText: /^C/ }).click();
-  await expect(page.locator(".route-label-selected")).toHaveText(/^C/);
+  await labels.filter({ hasText: "Route C" }).click();
+  await expect(page.locator(".route-label-selected")).toHaveText("Route C");
   await expect(routeCards(page).filter({ hasText: "Route C" })).toHaveAttribute("aria-checked", "true");
 });
 

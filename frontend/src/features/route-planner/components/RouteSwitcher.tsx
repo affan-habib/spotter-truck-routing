@@ -3,7 +3,7 @@
 import type { RouteOption } from "../api/types";
 import { formatDuration } from "../lib/format";
 import { handleRadioGroupKey } from "../lib/radioGroup";
-import { routeLetter } from "../lib/routeStyle";
+import { routeColor, routeLetter } from "../lib/routeStyle";
 import { RISK_COLOR, RISK_LABEL } from "../lib/risk";
 
 interface Props {
@@ -32,15 +32,16 @@ export function RouteSwitcher({ routes, recommendedId, selectedId, onSelect }: P
             tabIndex={selected ? 0 : -1}
             onClick={() => onSelect(route.id)}
             onKeyDown={(e) => handleRadioGroupKey(e, ids, i, onSelect)}
-            className={`flex min-h-16 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-xl border-2 bg-white px-2.5 py-2 max-[374px]:px-2 focus-ring
+            className={`relative flex min-h-16 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-xl border-2 bg-white py-2 pl-3.5 pr-2 max-[374px]:pl-3 max-[374px]:pr-1 focus-ring
               ${selected ? "border-ink" : "border-neutral-200"}`}
           >
-            <span className="truncate text-xs font-medium text-neutral-600">
+            <span aria-hidden style={{ background: routeColor(route) }} className="absolute inset-y-2.5 left-1 w-1 rounded-full" />
+            <span className="truncate text-xs text-neutral-600">
               <span className="max-[374px]:hidden">{route.name}</span>
               <span className="min-[375px]:hidden">{routeLetter(route)}</span>
               {recommended && " · Best"}
             </span>
-            <span className="truncate text-base font-bold tracking-tight max-[374px]:text-sm text-ink tabular-nums">{formatDuration(route.duration_minutes)}</span>
+            <span className="truncate text-base font-semibold tracking-tight max-[374px]:text-sm text-ink tabular-nums">{formatDuration(route.duration_minutes)}</span>
             <span className="flex items-center gap-1 text-xs text-ink">
               <span className="size-2 shrink-0 rounded-full" style={{ background: RISK_COLOR[route.summary.worst_level] }} />
               <span className="truncate">{risk}</span>

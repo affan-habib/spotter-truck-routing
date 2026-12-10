@@ -2,7 +2,7 @@ import type { LatLng, RouteOption } from "../api/types";
 import { cumulativeMiles, haversineMiles, pointAtMile } from "./geo";
 
 /**
- * One colour per route, used for its letter, its card and its line while it is not selected.
+ * One colour per route, used for its card, its map label and its line while it is not selected.
  * They stay clear of the risk ramp (green, yellow, orange, red, purple), so a route's colour is
  * never mistaken for a risk level, and they differ in lightness as well as hue.
  */
@@ -21,7 +21,7 @@ export function routeColor(route: RouteOption): string {
 const SAMPLES = 24;
 
 /** A label's size on screen with a little air around it, and how far above its line it sits when selected. */
-const LABEL_WIDTH = 112;
+const LABEL_WIDTH = 96;
 const LABEL_HEIGHT = 36;
 const SELECTED_LIFT = 36; // matches .route-label-selected in globals.css
 

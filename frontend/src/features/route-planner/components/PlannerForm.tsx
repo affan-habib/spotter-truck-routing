@@ -70,7 +70,7 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="text-xl font-bold tracking-tight text-ink">Plan a trip</h2>
+      <h2 id={`${id}-title`} className="text-lg font-semibold tracking-tight text-ink">Plan a trip</h2>
       <div className="grid gap-3">
         <PlaceField label="Origin" value={origin} onChange={(value) => edit("origin", setOrigin, value)}
           fieldProps={fieldProps("origin")} error={errorText("origin")}
@@ -132,7 +132,7 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
 export function PlannerFormSkeleton() {
   return (
     <div className="space-y-4" aria-hidden>
-      <p className="text-xl font-bold tracking-tight text-ink">Plan a trip</p>
+      <p className="text-lg font-semibold tracking-tight text-ink">Plan a trip</p>
       <div className="grid gap-3">
         <SkeletonField label="Origin" />
         <SkeletonField label="Destination" />

@@ -9,7 +9,6 @@ import { useTripPlayback } from "../hooks/useTripPlayback";
 import { isCompactLayout } from "../lib/layout";
 import { scrollBehavior } from "../lib/motion";
 import { buildTrack, heatmapFrame, truckAt } from "../lib/playback";
-import { explainRecommendation } from "../lib/recommendation";
 import { tripZone } from "../lib/tripTime";
 import { CheckpointList } from "./CheckpointList";
 import { DataSources, PlanNotices } from "./PlanNotes";
@@ -70,10 +69,6 @@ export function RoutePlanner() {
     [plan],
   );
   const rankedRoutes = useMemo(() => tracks.map((track) => track.route), [tracks]);
-  const reason = useMemo(
-    () => (plan ? explainRecommendation(plan.routes, plan.recommended_route_id) : ""),
-    [plan],
-  );
   const track = tracks.find((t) => t.route.id === selectedId) ?? null;
 
   const maxHour = plan ? plan.heatmap.hours - 1 : 0;
@@ -246,7 +241,7 @@ export function RoutePlanner() {
 
           {plan && selectedId && zone ? (
             <div className={`relative order-5 space-y-4 p-4 lg:p-5 ${dimmed}`}>
-              <RouteList tracks={tracks} recommendedId={plan.recommended_route_id} recommendationReason={reason}
+              <RouteList tracks={tracks} recommendedId={plan.recommended_route_id}
                 selectedId={selectedId} timeZone={zone.id} onSelect={select} />
               <DataSources sources={plan.data_sources} />
             </div>
@@ -256,8 +251,7 @@ export function RoutePlanner() {
         </div>
 
         {plan && selectedId && (
-          <div className={`order-2 space-y-3 px-4 pb-4 lg:hidden ${dimmed}`}>
-            <p className="text-sm leading-normal text-ink">{reason}</p>
+          <div className={`order-2 px-4 pb-4 lg:hidden ${dimmed}`}>
             <RouteSwitcher routes={rankedRoutes} recommendedId={plan.recommended_route_id} selectedId={selectedId} onSelect={select} />
           </div>
         )}

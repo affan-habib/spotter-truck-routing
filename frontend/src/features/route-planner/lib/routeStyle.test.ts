@@ -32,6 +32,6 @@ describe("route style", () => {
     const labels = labelPoints([north, south], "a", toPixels);
     const selected = toPixels(labels.get("a")!);
     const other = toPixels(labels.get("b")!);
-    expect(Math.abs(selected.x - other.x)).toBeGreaterThanOrEqual(112);
+    expect(Math.abs(selected.x - other.x)).toBeGreaterThanOrEqual(96);
   });
 });

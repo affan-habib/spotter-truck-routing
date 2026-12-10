@@ -3,7 +3,7 @@
 /*
  * Type: one clean sans-serif (Inter) with strong weight contrast. Bold with tight tracking for
  * the number or name that matters, medium for labels and controls, regular for everything else.
- * Colour is near-black on white; other colours are kept for risk levels and route letters.
+ * Colour is near-black on white; other colours are kept for risk levels and routes.
  */
 @theme inline {
   --color-ink: #0b0f17;
@@ -91,7 +91,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px 3px 4px;
+  padding: 3px 10px 3px 8px;
   border-radius: 9999px;
   background: #fff;
   color: #0b0f17;
@@ -102,12 +102,10 @@ body {
   white-space: nowrap;
 }
 
-.route-label-pill b {
-  min-width: 20px;
+.route-label-pill i {
+  width: 10px;
+  height: 10px;
   border-radius: 9999px;
-  color: #fff;
-  font-weight: 700;
-  text-align: center;
 }
 
 /* Above its line, so the truck does not drive over the label. */
@@ -118,6 +116,11 @@ body {
 .route-label-selected .route-label-pill {
   background: #0b0f17;
   color: #fff;
+}
+
+/* The route colours are dark, so the dot needs an edge on the black pill. */
+.route-label-selected .route-label-pill i {
+  box-shadow: 0 0 0 1.5px #fff;
 }
 
 /* ---------- trip slider ---------- */

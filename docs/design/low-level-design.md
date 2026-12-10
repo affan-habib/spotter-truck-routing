@@ -135,7 +135,6 @@ frontend/src/
       RouteList.tsx           ranked route cards (radio group)
       CheckpointList.tsx      every checkpoint as text, in step with the truck
       RouteSwitcher.tsx       compact route picker above the map on small screens
-      RouteChip.tsx           a route's letter in its colour
       RiskStrip.tsx           a route's risk from start to end as one bar
       RouteMap.tsx            Leaflet map, routes, checkpoints, view control
       MapMarkers.tsx          truck, route labels, origin and destination
@@ -151,7 +150,7 @@ frontend/src/
       segments.ts             splits a route into risk-coloured pieces
       playback.ts             truck position, heatmap frame and next hazard at a moment
       tripTime.ts             times in the origin's zone
-      recommendation.ts       why the recommended route, in miles and minutes
+      worstWeather.ts         one line on a route's worst weather and where it starts
       routeStyle.ts           route colours and where their labels go
       layout.ts               whether the page is in its small-screen layout
       heatmapImage.ts         heatmap levels to RGBA pixels
@@ -238,7 +237,7 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 ### Tests
 
 - **Unit tests** (`npm test`, Vitest) cover the API client's messages, retries, cancellation and
-  timeout, trip validation, geometry, playback, trip times, the recommendation's wording, route
+  timeout, trip validation, geometry, playback, trip times, the worst weather's wording, route
   labels, the heatmap image and the shortcuts.
 - **End-to-end tests** (`npm run test:e2e`, Playwright) drive the production build in Chromium
   against the real Django API. `playwright.config.ts` starts three servers on ports that avoid

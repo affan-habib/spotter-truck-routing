@@ -1,23 +1,22 @@
 "use client";
 
-import { memo, useEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { RISK_LEVELS } from "../api/types";
 import { formatDuration, formatMiles } from "../lib/format";
 import { isCompactLayout } from "../lib/layout";
 import { scrollBehavior } from "../lib/motion";
 import type { RouteTrack } from "../lib/playback";
 import { handleRadioGroupKey } from "../lib/radioGroup";
-import { describeWorst } from "../lib/recommendation";
 import { RISK_LABEL } from "../lib/risk";
+import { routeColor } from "../lib/routeStyle";
 import { formatTripTime } from "../lib/tripTime";
+import { describeWorst } from "../lib/worstWeather";
 import { RiskStrip } from "./RiskStrip";
-import { RouteChip } from "./RouteChip";
 
 interface Props {
   /** Best first. */
   tracks: RouteTrack[];
   recommendedId: string;
-  recommendationReason: string;
   selectedId: string;
   timeZone: string;
   onSelect: (id: string) => void;
@@ -25,9 +24,10 @@ interface Props {
 
 /** Memoised, so playback does not re-render the cards. */
 export const RouteList = memo(function RouteList({
-  tracks, recommendedId, recommendationReason, selectedId, timeZone, onSelect,
+  tracks, recommendedId, selectedId, timeZone, onSelect,
 }: Props) {
   const ids = tracks.map((track) => track.route.id);
+  const fastestMinutes = Math.min(...tracks.map((track) => track.route.duration_minutes));
 
   // Keep the selected card visible in its panel when the selection changes from the map or a
   // shortcut. On small screens the cards are below the map, and the page must not jump to them.
@@ -39,11 +39,7 @@ export const RouteList = memo(function RouteList({
 
   return (
     <section aria-labelledby="routes-heading" className="space-y-3">
-      <div>
-        <h2 id="routes-heading" className="text-xl font-bold tracking-tight text-ink">Choose a route</h2>
-        {/* Small screens show the reason above the map instead, next to the route picker. */}
-        <p className="mt-1 text-sm leading-normal text-neutral-700 max-lg:hidden">{recommendationReason}</p>
-      </div>
+      <h2 id="routes-heading" className="text-lg font-semibold tracking-tight text-ink">Choose a route</h2>
 
       <div role="radiogroup" aria-labelledby="routes-heading" className="space-y-2">
         {tracks.map((track, i) => (
@@ -52,6 +48,7 @@ export const RouteList = memo(function RouteList({
             track={track}
             timeZone={timeZone}
             recommended={track.route.id === recommendedId}
+            fastest={tracks.length > 1 && track.route.duration_minutes === fastestMinutes}
             selected={track.route.id === selectedId}
             onSelect={onSelect}
             onKeyDown={(e) => handleRadioGroupKey(e, ids, i, onSelect)}
@@ -66,10 +63,11 @@ export const RouteList = memo(function RouteList({
   );
 });
 
-function RouteCard({ track, timeZone, recommended, selected, onSelect, onKeyDown, cardRef }: {
+function RouteCard({ track, timeZone, recommended, fastest, selected, onSelect, onKeyDown, cardRef }: {
   track: RouteTrack;
   timeZone: string;
   recommended: boolean;
+  fastest: boolean;
   selected: boolean;
   onSelect: (id: string) => void;
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
@@ -83,7 +81,7 @@ function RouteCard({ track, timeZone, recommended, selected, onSelect, onKeyDown
   const worst = describeWorst(route, track.stretches);
   // role="radio" makes the card's children presentational, so give it one clear name.
   const label =
-    `${route.name}${recommended ? ", recommended" : ""}. Arrives ${arrival}, ${formatDuration(route.duration_minutes)}, ` +
+    `${route.name}${recommended ? ", recommended" : ""}${fastest ? ", fastest" : ""}. Arrives ${arrival}, ${formatDuration(route.duration_minutes)}, ` +
     `${formatMiles(route.distance_miles)}. ${worst}. Highest risk ${RISK_LABEL[summary.worst_level]}, ` +
     `average risk ${summary.average_risk.toFixed(2)} of 4. Miles by risk: ${milesText}.`;
 
@@ -96,27 +94,25 @@ function RouteCard({ track, timeZone, recommended, selected, onSelect, onKeyDown
       tabIndex={selected ? 0 : -1}
       onClick={() => onSelect(route.id)}
       onKeyDown={onKeyDown}
-      className={`cursor-pointer rounded-xl border-2 bg-white p-4 transition-colors focus-ring motion-reduce:transition-none
+      className={`relative cursor-pointer rounded-xl border-2 bg-white py-3.5 pl-5 pr-4 text-sm text-neutral-600 tabular-nums transition-colors focus-ring motion-reduce:transition-none
         ${selected ? "border-ink" : "border-neutral-200 hover:border-neutral-400"}`}
     >
-      <div className="flex items-center gap-2">
-        <RouteChip route={route} />
-        <span className="text-base font-semibold tracking-tight text-ink">{route.name}</span>
-        {recommended && (
-          <span className="ml-auto rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-            Recommended
-          </span>
-        )}
+      {/* The colour of the route's line and label on the map. */}
+      <span aria-hidden style={{ background: routeColor(route) }} className="absolute inset-y-3.5 left-1.5 w-1 rounded-full" />
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="mr-auto text-base font-semibold text-ink">{route.name}</span>
+        {recommended && <Tag className="bg-emerald-100 text-emerald-900">Recommended</Tag>}
+        {fastest && <Tag className="bg-neutral-100 text-ink">Fastest</Tag>}
       </div>
-      <p className="mt-2 text-xl font-bold leading-tight tracking-tight text-ink tabular-nums">Arrive {arrival}</p>
-      <p className="text-sm text-neutral-600 tabular-nums">
-        {formatDuration(route.duration_minutes)} · {formatMiles(route.distance_miles)}
-      </p>
-      <RiskStrip track={track} by="miles" className="mt-3 h-2 rounded-full" />
-      <p className="mt-2 text-sm font-medium text-ink">{worst}</p>
-      <p className="mt-0.5 text-xs text-neutral-600 tabular-nums">
-        {parts.length > 1 ? `${milesText} · ` : ""}Average risk {summary.average_risk.toFixed(2)} of 4
-      </p>
+      <p className="mt-1 text-ink">Arrives {arrival}</p>
+      <p>{formatDuration(route.duration_minutes)} · {formatMiles(route.distance_miles)}</p>
+      <RiskStrip track={track} by="miles" className="my-2.5 h-1.5 rounded-full" />
+      <p>{worst}</p>
+      <p>Average risk {summary.average_risk.toFixed(2)} of 4</p>
     </div>
   );
+}
+
+function Tag({ className, children }: { className: string; children: ReactNode }) {
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${className}`}>{children}</span>;
 }

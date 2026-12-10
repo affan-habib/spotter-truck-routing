@@ -4,9 +4,8 @@ import L from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
 import { Marker, Tooltip, useMap } from "react-leaflet";
 import type { LatLng, Place, RiskLevel, RouteOption } from "../api/types";
-import { formatDuration } from "../lib/format";
 import { RISK_COLOR } from "../lib/risk";
-import { routeColor, routeLetter } from "../lib/routeStyle";
+import { routeColor } from "../lib/routeStyle";
 
 // Markers made of HTML. They are decorative for assistive technology: the route list, the route
 // picker and the "At the truck" panel carry the same information and the same actions.
@@ -88,19 +87,16 @@ export function EndpointMarker({ kind, place }: { kind: "origin" | "destination"
   );
 }
 
-/** The route's letter and driving time on its line. Clicking it selects the route. */
+/** The route's name on its line, with a dot in the route's colour. Clicking it selects the route. */
 export function RouteLabel({ route, position, selected, onSelect }: {
   route: RouteOption; position: LatLng; selected: boolean; onSelect: (id: string) => void;
 }) {
   const icon = useMemo(() => {
     const label = document.createElement("div");
     label.className = "route-label-pill";
-    const letter = document.createElement("b");
-    letter.textContent = routeLetter(route);
-    letter.style.background = routeColor(route);
-    const time = document.createElement("span");
-    time.textContent = formatDuration(route.duration_minutes);
-    label.append(letter, time);
+    const dot = document.createElement("i");
+    dot.style.background = routeColor(route);
+    label.append(dot, route.name);
     return htmlIcon(label, selected ? "route-label route-label-selected" : "route-label");
   }, [route, selected]);
   const handlers = useMemo(() => ({ click: () => onSelect(route.id) }), [onSelect, route.id]);
