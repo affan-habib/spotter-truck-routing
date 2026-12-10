@@ -79,6 +79,16 @@ def test_open_meteo_asks_for_the_briefs_units_for_every_location():
     assert series[0].start == START
 
 
+def test_open_meteo_names_the_time_zone_of_a_place():
+    recorder = Recorder(httpx.Response(200, json={"timezone": "America/Denver"}))
+
+    assert OpenMeteo(service(recorder)).time_zone((39.7392, -104.9903)) == "America/Denver"
+
+    params = recorder.requests[0].url.params
+    assert (params["latitude"], params["longitude"]) == ("39.7392", "-104.9903")
+    assert params["timezone"] == "auto"
+
+
 def test_each_hour_takes_the_amounts_reported_at_its_end_and_the_higher_wind():
     item = forecast(
         hours=3,

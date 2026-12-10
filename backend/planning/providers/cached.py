@@ -5,6 +5,7 @@ not know whether an answer came from the cache.
 - Geocodes are kept for 7 days: places do not move.
 - Routes are kept for 30 minutes, keyed by both ends, the via point, the departure hour and the
   gross weight.
+- Time zones are kept for 7 days, like geocodes.
 - Forecasts are kept for 30 minutes per location and date range. Models update every hour or
   so, and the cache is what keeps repeated plans within Open-Meteo's free quota.
 """
@@ -23,6 +24,7 @@ from .base import Geocoder, Router, WeatherProvider
 GEOCODE_TTL_SECONDS = 7 * 24 * 3600
 ROUTE_TTL_SECONDS = 30 * 60
 WEATHER_TTL_SECONDS = 30 * 60
+TIME_ZONE_TTL_SECONDS = 7 * 24 * 3600
 
 
 def cache_key(kind: str, *parts: object) -> str:
@@ -107,6 +109,15 @@ class CachedWeather:
             self._cache.set_many(new, WEATHER_TTL_SECONDS)
             found.update(new)
         return [found[key] for key in keys]
+
+    def time_zone(self, point: LatLng) -> str | None:
+        key = cache_key("time-zone", self.source.name, _coordinates(point))
+        name = self._cache.get(key)
+        if name is None:
+            name = self._inner.time_zone(point)
+            if name is not None:
+                self._cache.set(key, name, TIME_ZONE_TTL_SECONDS)
+        return name
 
 
 def _coordinates(point: LatLng) -> str:

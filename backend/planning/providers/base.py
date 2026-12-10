@@ -99,3 +99,7 @@ class WeatherProvider(Protocol):
     ) -> list[HourlySeries]:
         """One series per point, in the same order, covering whole UTC days."""
         ...
+
+    def time_zone(self, point: LatLng) -> str | None:
+        """The IANA name of the time zone at `point`, such as "America/Denver", if known."""
+        ...

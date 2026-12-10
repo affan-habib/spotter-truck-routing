@@ -109,6 +109,7 @@ def plan_to_json(plan: Plan) -> dict[str, Any]:
         "origin": _place(plan.origin),
         "destination": _place(plan.destination),
         "departure_time": _timestamp(plan.request.departure),
+        "time_zone": plan.time_zone,
         "load_weight_lb": plan.request.load_lb,
         "sample_interval_miles": plan.request.interval_miles,
         "routes": [_route(route, ranks[route.id]) for route in plan.routes],

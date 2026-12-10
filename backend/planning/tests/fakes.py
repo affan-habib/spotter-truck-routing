@@ -99,6 +99,12 @@ class FakeWeather:
     def __init__(self, conditions: Callable[[LatLng, datetime], Weather] | None = None) -> None:
         self.conditions = conditions or (lambda place, moment: CALM)
         self.calls: list[tuple[list[LatLng], date, date]] = []
+        self.zone: str | None | Exception = "America/Denver"
+
+    def time_zone(self, point: LatLng) -> str | None:
+        if isinstance(self.zone, Exception):
+            raise self.zone
+        return self.zone
 
     def hourly(
         self, points: Sequence[LatLng], first_day: date, last_day: date

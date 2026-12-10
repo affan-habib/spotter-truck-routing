@@ -60,6 +60,7 @@ def test_a_plan_matches_the_frontend_contract(client, planner):
         "origin",
         "destination",
         "departure_time",
+        "time_zone",
         "load_weight_lb",
         "sample_interval_miles",
         "routes",
@@ -71,6 +72,7 @@ def test_a_plan_matches_the_frontend_contract(client, planner):
     }
     assert body["origin"] == {"name": "Denver, CO", "lat": 40.0, "lng": -100.0}
     assert body["departure_time"].endswith("Z")
+    assert body["time_zone"] == "America/Denver"
 
     routes = body["routes"]
     assert [r["id"] for r in routes] == ["a", "b", "c"]

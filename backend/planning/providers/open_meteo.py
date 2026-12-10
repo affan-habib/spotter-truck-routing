@@ -74,6 +74,18 @@ class OpenMeteo:
             results = pool.map(lambda batch: self._fetch(batch, first_day, last_day), batches)
             return [series for batch in results for series in batch]
 
+    def time_zone(self, point: LatLng) -> str | None:
+        """Open-Meteo resolves the zone of a location when asked for `timezone=auto`."""
+        response = self._service.get(
+            self._url,
+            {"latitude": f"{point[0]:.4f}", "longitude": f"{point[1]:.4f}", "timezone": "auto"},
+        )
+        body = self._service.json(response)
+        if response.status_code != 200:
+            raise ProviderError("Open-Meteo", f"HTTP {response.status_code} for a time zone")
+        name = body.get("timezone") if isinstance(body, dict) else None
+        return name if isinstance(name, str) and name else None
+
     def _fetch(
         self, points: Sequence[LatLng], first_day: date, last_day: date
     ) -> list[HourlySeries]:
