@@ -229,7 +229,8 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 | `m` | Move focus to the map, where arrow keys pan and `+`/`-` zoom |
 
 Shortcuts are ignored while typing in a field, with Ctrl, Alt or ⌘ held, and while a dialog is
-open. They can be turned off in the dialog. The other accessibility and layout rules are listed
+open. They can be turned off in the dialog, which opens from the header, or from the end of the
+page on small screens. The other accessibility and layout rules are listed
 in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 
 ### Tests

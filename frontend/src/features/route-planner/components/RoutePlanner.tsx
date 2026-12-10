@@ -312,6 +312,15 @@ export function RoutePlanner() {
         )}
       </main>
 
+      {/* The header has no room for this on small screens. Without it, shortcuts that were turned
+          off could not be turned on again there, since "?" is off too. */}
+      <footer className="border-t border-neutral-200 p-2 text-center lg:hidden">
+        <button type="button" onClick={() => setHelpOpen(true)}
+          className="min-h-11 rounded-full px-4 text-sm font-medium text-neutral-600 hover:bg-neutral-100 focus-ring">
+          Keyboard shortcuts
+        </button>
+      </footer>
+
       <p role="status" className="sr-only">{status}</p>
       <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)}
         enabled={shortcutsEnabled} onEnabledChange={setShortcutsEnabled} />
