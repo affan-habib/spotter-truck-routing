@@ -430,7 +430,7 @@ class WeatherProvider(Protocol):
   `ProviderBusy` (503). Other failures raise `ProviderError` (502). Not-found results raise
   `PlaceNotFound` or `NoRouteFound` (422).
 - Suggestions and position lookups get 3 seconds and no retry, so a slow provider cannot hold the
-  server's threads. With TomTom they also share a daily budget for all visitors (`DailyBudget`),
+  server's threads. Nominatim, in the development fallback, gets 8 seconds to name a position. With TomTom they also share a daily budget for all visitors (`DailyBudget`),
   which keeps the rest of the quota for planning. A plan's own geocodes are never refused.
 - Every request sends `HTTP_USER_AGENT` (configurable), as the OSRM and Nominatim policies
   require.

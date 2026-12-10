@@ -475,22 +475,22 @@ def test_open_meteo_leaves_results_out_when_nothing_matches():
 
 
 @pytest.mark.parametrize(
-    "lookup",
+    ("lookup", "seconds"),
     [
-        lambda s: TomTomSuggester(s, "k").suggest("dal"),
-        lambda s: OpenMeteoSuggester(s).suggest("dal"),
-        lambda s: TomTomGeocoder(s, "k").name_at((39.74, -104.99)),
-        lambda s: NominatimGeocoder(s).name_at((39.74, -104.99)),
+        (lambda s: TomTomSuggester(s, "k").suggest("dal"), 3),
+        (lambda s: OpenMeteoSuggester(s).suggest("dal"), 3),
+        (lambda s: TomTomGeocoder(s, "k").name_at((39.74, -104.99)), 3),
+        (lambda s: NominatimGeocoder(s).name_at((39.74, -104.99)), 8),
     ],
 )
-def test_slow_place_lookups_are_given_up_quickly_and_not_retried(lookup):
+def test_slow_place_lookups_are_given_up_before_the_browser_does(lookup, seconds):
     recorder = Recorder(httpx.ReadTimeout("slow"))
 
     with pytest.raises(ProviderError):
         lookup(service(recorder))
 
-    (request,) = recorder.requests
-    assert max(request.extensions["timeout"].values()) <= 3
+    (request,) = recorder.requests  # not retried
+    assert max(request.extensions["timeout"].values()) == seconds
 
 
 def test_tomtom_routes_a_truck_by_its_gross_weight_and_departure():

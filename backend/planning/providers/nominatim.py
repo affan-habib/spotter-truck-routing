@@ -10,11 +10,15 @@ driver's own position, when they ask for it, are ever looked up.
 
 from __future__ import annotations
 
+import httpx
+
 from ..domain.models import LatLng, Place
 from .base import DataSource, OutsideCoverage, PlaceNotFound, ProviderError
-from .http import QUICK_TIMEOUT, JsonService
+from .http import JsonService
 
 BASE_URL = "https://nominatim.openstreetmap.org"
+# The public server often needs several seconds. The browser waits 10 for a position's name.
+NAME_TIMEOUT = httpx.Timeout(8.0, connect=2.0)
 
 
 class NominatimGeocoder:
@@ -66,7 +70,7 @@ class NominatimGeocoder:
                 "accept-language": "en",
                 "addressdetails": 1,
             },
-            timeout=QUICK_TIMEOUT,
+            timeout=NAME_TIMEOUT,
             retry=False,
         )
         if response.status_code != 200:
