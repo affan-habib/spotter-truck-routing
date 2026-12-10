@@ -14,7 +14,13 @@ from planning.providers.base import (
     ProviderBusy,
     ProviderError,
 )
-from planning.providers.cached import CachedGeocoder, CachedRouter, CachedSuggester, CachedWeather
+from planning.providers.cached import (
+    CachedGeocoder,
+    CachedRouter,
+    CachedSuggester,
+    CachedWeather,
+    DailyBudget,
+)
 from planning.providers.factory import build_providers
 from planning.providers.http import JsonService, Pacer, build_client
 from planning.providers.nominatim import NominatimGeocoder
@@ -32,6 +38,7 @@ from planning.tests.fakes import FakeGeocoder, FakeRouter, FakeWeather, line
 USER_AGENT = "weather-aware-truck-routing/test"
 START = datetime(2026, 12, 10, tzinfo=UTC)
 DEPARTURE = datetime(2030, 1, 1, 14, tzinfo=UTC)
+DALLAS = {"lat": 32.78, "lon": -96.8}
 
 
 class Recorder:
@@ -467,6 +474,25 @@ def test_open_meteo_leaves_results_out_when_nothing_matches():
     assert OpenMeteoSuggester(service(recorder)).suggest("zzzz") == []
 
 
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        lambda s: TomTomSuggester(s, "k").suggest("dal"),
+        lambda s: OpenMeteoSuggester(s).suggest("dal"),
+        lambda s: TomTomGeocoder(s, "k").name_at((39.74, -104.99)),
+        lambda s: NominatimGeocoder(s).name_at((39.74, -104.99)),
+    ],
+)
+def test_slow_place_lookups_are_given_up_quickly_and_not_retried(lookup):
+    recorder = Recorder(httpx.ReadTimeout("slow"))
+
+    with pytest.raises(ProviderError):
+        lookup(service(recorder))
+
+    (request,) = recorder.requests
+    assert max(request.extensions["timeout"].values()) <= 3
+
+
 def test_tomtom_routes_a_truck_by_its_gross_weight_and_departure():
     points = [(40.0, -100.0), (40.0, -99.9), (40.0, -99.8)]
     progress = [
@@ -574,6 +600,27 @@ def test_suggestions_are_cached_also_when_there_are_none(cache):
 
     assert suggester.suggest("Zzzz  Z") == suggester.suggest("zzzz z") == []
     assert len(recorder.requests) == 1
+
+
+def test_place_lookups_stop_at_the_daily_budget_and_geocoding_goes_on(cache):
+    found = {"results": [{"address": {"freeformAddress": "Dallas, TX"}, "position": DALLAS}]}
+    named = {"addresses": [{"address": {"countryCode": "US", "freeformAddress": "Dallas, TX"}}]}
+    recorder = Recorder(*(httpx.Response(200, json=body) for body in (found, named, found)))
+    budget = DailyBudget("TomTom", 2, cache)
+    suggester = CachedSuggester(TomTomSuggester(service(recorder), "k"), cache, budget)
+    geocoder = CachedGeocoder(TomTomGeocoder(service(recorder), "k"), cache, budget)
+
+    suggester.suggest("dal")
+    geocoder.name_at((32.78, -96.8))
+    with pytest.raises(ProviderBusy):
+        suggester.suggest("hou")
+    with pytest.raises(ProviderBusy):
+        geocoder.name_at((29.76, -95.37))
+
+    # Cached answers cost nothing, and a plan's own geocodes are never refused.
+    assert suggester.suggest("dal") == ["Dallas, TX"]
+    assert geocoder.geocode("Dallas, TX").name == "Dallas, TX"
+    assert len(recorder.requests) == 3
 
 
 def test_only_uncached_forecast_locations_are_fetched(cache):

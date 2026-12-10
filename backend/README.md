@@ -72,7 +72,8 @@ variables already set in the environment take precedence. See `.env.example` for
 | `HTTP_USER_AGENT` | `weather-aware-truck-routing/0.1` | Identifies the app to providers |
 | `REDIS_URL` | empty | Shared cache. Empty uses process memory. |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans allowed per client address |
-| `SUGGEST_THROTTLE_RATE` | `120/min` | Place suggestion requests allowed per client address |
+| `SUGGEST_THROTTLE_RATE` | `30/min` | Place suggestion and position requests allowed per client address |
+| `PLACE_LOOKUP_DAILY_LIMIT` | `800` | Suggestions and position lookups sent to TomTom per UTC day, for all visitors. Counted per process without `REDIS_URL`. |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, for client addresses |
 | `TOMTOM_BASE_URL`, `OSRM_BASE_URL`, `NOMINATIM_BASE_URL`, `OPEN_METEO_BASE_URL`, `OPEN_METEO_GEOCODING_BASE_URL` | the public services | Provider base URLs; the end-to-end tests point them at a local stub |
 

@@ -89,15 +89,16 @@ by field.
 | 503 | A provider is over its quota or busy |
 | 500 | An unexpected error; the response is still JSON with a `detail` |
 
-### `GET /api/places/suggest/?q=dal`
+### `POST /api/places/suggest/`
 
-Names for a partly typed origin or destination, best first, at most five:
+Names for a partly typed origin or destination, best first, at most five. `{"q": "dal"}` returns:
 
 ```json
 { "suggestions": ["Dallas, TX", "Dalton, GA"] }
 ```
 
-`q` has up to 200 characters; fewer than three letters return an empty list. Errors use the same
+`q` has up to 200 characters; fewer than three letters return an empty list. It is in the body, so
+typed addresses stay out of access logs. When the day's lookups are used up, the answer is a 503. Errors use the same
 format and status codes as above ([ADR-0012](../adr/0012-place-suggestions.md)).
 
 ### `POST /api/places/locate/`
@@ -203,7 +204,7 @@ Unit tests (`*.test.ts`) sit beside the code they test.
   also catches a tab left open for hours, whose scheduled departure has passed. "Leave now" is
   the time at which the trip is submitted.
 - After 8 seconds of waiting, the page says that it is still working and why it can take long. A
-  plan that takes over 60 seconds is abandoned with a message. Cancelling a plan by
+  plan that takes over 90 seconds is abandoned with a message. Cancelling a plan by
   submitting a new one shows no error.
 - The API's `detail` message is shown as it is. "Try again" appears only when sending the same
   trip again can help: a network failure, a timeout, a 429 or a 5xx. After a 400 or 422 the
@@ -218,7 +219,7 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 | Request lifecycle (`plan`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads. A failure clears it, so old routes are never read as the answer to the trip that failed. `error` holds the message and whether a retry can help; `retry()` repeats the last request. The request is aborted on unmount. |
 | Selected route | `useTrip` | Stored together with its plan, so a new plan selects its recommended route without an effect. |
 | Map view requests ("show all routes", "show checkpoint") | `useTrip` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
-| Moment shown, playing, speed | `useTripPlayback` | Hours after departure, advanced with `requestAnimationFrame`. Reset to 0 on each submit. Moving the slider stops playback; Play after arrival starts over ([ADR-0011](../adr/0011-trip-playback-and-trip-time-zone.md)). |
+| Moment shown, playing, speed | `useTripPlayback` | Hours after departure, advanced with `requestAnimationFrame`. Reset to 0 on each submit and for each new plan. Moving the slider stops playback; Play after arrival starts over ([ADR-0011](../adr/0011-trip-playback-and-trip-time-zone.md)). |
 | Truck position, weather, next hazard | derived | Calculated from the selected route's checkpoints and the moment shown; never stored. |
 | Whether the trip form is open | `useTripForm` | Stored with the plan being edited, so a new plan folds the form away. |
 | Whether the map shows all routes | `RoutePlanner` | Reported by `RouteMap` after each move. "Show all routes" appears only when it would change something. |
@@ -273,7 +274,8 @@ points where the wind blows, from 10 mph.
 Shortcuts are ignored while typing in a field, with Ctrl, Alt or ⌘ held, and while a dialog is
 open. They can be turned off in the dialog, which opens from the header.
 The other accessibility and layout rules are listed
-in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
+in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md) and
+[ADR-0013](../adr/0013-one-page-on-small-screens.md).
 
 ### Tests
 
@@ -295,6 +297,8 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
   departure that has passed; recovery from a provider failure with "Try again"; an unknown
   place, which offers no retry and clears the last plan; and the phone layout, where results
   come into view.
+- GitHub Actions (`.github/workflows/ci.yml`) runs the backend, frontend and end-to-end checks on
+  every pull request and on `main`.
 - One test tagged `@live` plans a trip with the real providers. It runs only with `E2E_LIVE=1`.
 
 ---
@@ -425,6 +429,9 @@ class WeatherProvider(Protocol):
   Connection errors, timeouts and HTTP 5xx are retried once after a short pause. HTTP 429 raises
   `ProviderBusy` (503). Other failures raise `ProviderError` (502). Not-found results raise
   `PlaceNotFound` or `NoRouteFound` (422).
+- Suggestions and position lookups get 3 seconds and no retry, so a slow provider cannot hold the
+  server's threads. With TomTom they also share a daily budget for all visitors (`DailyBudget`),
+  which keeps the rest of the quota for planning. A plan's own geocodes are never refused.
 - Every request sends `HTTP_USER_AGENT` (configurable), as the OSRM and Nominatim policies
   require.
 - Nominatim and OSRM demo server requests are each spaced at least one second apart within a
@@ -447,7 +454,8 @@ class WeatherProvider(Protocol):
 | `HTTP_USER_AGENT` | `weather-aware-truck-routing/0.1` | Identifies the app to providers; add contact details when hosting |
 | `REDIS_URL` | unset | Unset: local-memory cache |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans per IP address |
-| `SUGGEST_THROTTLE_RATE` | `120/min` | Place suggestion requests per IP address |
+| `SUGGEST_THROTTLE_RATE` | `30/min` | Place suggestion and position requests per IP address |
+| `PLACE_LOOKUP_DAILY_LIMIT` | `800` | Suggestions and position lookups sent to TomTom per UTC day, for all visitors; per process without Redis |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, so throttling sees the client's address |
 | `TOMTOM_BASE_URL` | `https://api.tomtom.com` | Provider base URLs. End-to-end tests point them at a local stub. |
 | `OSRM_BASE_URL` | `https://router.project-osrm.org` | |
@@ -459,7 +467,7 @@ A local `.env` file is read at start-up; variables already set in the environmen
 
 ### 3.9 Testing
 
-`uv run pytest` runs 142 tests in about a second, with no network calls.
+`uv run pytest` runs 155 tests in about a second, with no network calls.
 
 | File | What it covers |
 |------|----------------|

@@ -9,7 +9,7 @@ data comes from GeoNames.
 from __future__ import annotations
 
 from .base import MAX_SUGGESTIONS, ProviderError, unique_names
-from .http import JsonService
+from .http import QUICK_TIMEOUT, JsonService
 
 BASE_URL = "https://geocoding-api.open-meteo.com"
 
@@ -28,6 +28,8 @@ class OpenMeteoSuggester:
                 "language": "en",
                 "count": 2 * MAX_SUGGESTIONS,  # some are dropped below
             },
+            timeout=QUICK_TIMEOUT,
+            retry=False,
         )
         if response.status_code != 200:
             raise ProviderError(self._service.service, f"HTTP {response.status_code}")

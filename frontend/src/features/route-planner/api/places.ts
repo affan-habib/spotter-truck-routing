@@ -12,8 +12,10 @@ const LOCATE_TIMEOUT_MS = 10_000;
 export async function suggestPlaces(text: string, signal: AbortSignal): Promise<string[] | null> {
   if (!API_URL) return null;
   try {
-    const res = await fetch(`${API_URL}/places/suggest/?${new URLSearchParams({ q: text })}`, {
-      headers: { Accept: "application/json" },
+    const res = await fetch(`${API_URL}/places/suggest/`, {
+      method: "POST", // keeps what is typed out of the URL, and so out of access logs
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ q: text }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(SUGGEST_TIMEOUT_MS)]),
     });
     if (!res.ok) return null;

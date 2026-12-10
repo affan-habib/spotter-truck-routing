@@ -58,12 +58,15 @@ class PlanRoutesView(APIView):
 
 
 class SuggestPlacesView(APIView):
-    """`GET /api/places/suggest/?q=dal`: place names for a partly typed origin or destination."""
+    """
+    `POST /api/places/suggest/`: place names for a partly typed origin or destination. A POST, so
+    that typed addresses are not in a URL, which servers and proxies log.
+    """
 
     throttle_scope = "suggest"
 
-    def get(self, request: Request) -> Response:
-        serializer = SuggestRequestSerializer(data=request.query_params)
+    def post(self, request: Request) -> Response:
+        serializer = SuggestRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         query = serializer.validated_data["q"]
         # One or two letters match too much to be worth a provider request.

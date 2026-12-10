@@ -101,6 +101,7 @@ slider never calls the server.
 | Accessibility and layout | ARIA patterns, a text alternative for the map, optional shortcuts, one responsive layout | [0010](../adr/0010-accessibility-and-responsive-layout.md) |
 | Playback and time zone | One trip clock moves the truck and the heatmap; times are in the origin's zone | [0011](../adr/0011-trip-playback-and-trip-time-zone.md) |
 | Place suggestions | Through the API, from TomTom, or Open-Meteo without a key | [0012](../adr/0012-place-suggestions.md) |
+| Page layout | One scrolling page on small screens, three columns on large ones | [0013](../adr/0013-one-page-on-small-screens.md) |
 
 ## 6. Quality attributes
 

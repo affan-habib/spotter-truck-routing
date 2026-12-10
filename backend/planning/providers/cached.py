@@ -14,17 +14,18 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from django.core.cache.backends.base import BaseCache
 
 from ..domain.models import HourlySeries, LatLng, Place, RouteGeometry
-from .base import Geocoder, PlaceSuggester, Router, WeatherProvider
+from .base import Geocoder, PlaceSuggester, ProviderBusy, Router, WeatherProvider
 
 GEOCODE_TTL_SECONDS = 7 * 24 * 3600
 ROUTE_TTL_SECONDS = 30 * 60
 WEATHER_TTL_SECONDS = 30 * 60
 TIME_ZONE_TTL_SECONDS = 7 * 24 * 3600
+DAY_SECONDS = 24 * 3600
 
 
 def cache_key(kind: str, *parts: object) -> str:
@@ -32,10 +33,33 @@ def cache_key(kind: str, *parts: object) -> str:
     return f"planning:{kind}:{digest}"
 
 
+class DailyBudget:
+    """
+    Caps the provider requests of one kind in a UTC day, across all visitors. Place lookups share
+    TomTom's daily quota with planning, so without a cap one visitor could use up everyone's plans.
+    The count lives in the cache: per process, or shared when the cache is Redis.
+    """
+
+    def __init__(self, service: str, limit: int, cache: BaseCache) -> None:
+        self._service = service
+        self._limit = limit
+        self._cache = cache
+
+    def spend(self) -> None:
+        """Counts one request, or raises `ProviderBusy` when the day's requests are used up."""
+        key = cache_key("budget", self._service, datetime.now(UTC).date())
+        used = 1 if self._cache.add(key, 1, DAY_SECONDS) else self._cache.incr(key)
+        if used > self._limit:
+            raise ProviderBusy(self._service, f"daily budget of {self._limit} place lookups used")
+
+
 class CachedGeocoder:
-    def __init__(self, inner: Geocoder, cache: BaseCache) -> None:
+    def __init__(
+        self, inner: Geocoder, cache: BaseCache, budget: DailyBudget | None = None
+    ) -> None:
         self._inner = inner
         self._cache = cache
+        self._budget = budget  # for naming positions; the geocodes of a plan are never refused
         self.source = inner.source
 
     def geocode(self, query: str) -> Place:
@@ -50,21 +74,28 @@ class CachedGeocoder:
         key = cache_key("name-at", self.source.name, _coordinates(point))
         name = self._cache.get(key)
         if name is None:
+            if self._budget:
+                self._budget.spend()
             name = self._inner.name_at(point)
             self._cache.set(key, name, GEOCODE_TTL_SECONDS)
         return name
 
 
 class CachedSuggester:
-    def __init__(self, inner: PlaceSuggester, cache: BaseCache) -> None:
+    def __init__(
+        self, inner: PlaceSuggester, cache: BaseCache, budget: DailyBudget | None = None
+    ) -> None:
         self._inner = inner
         self._cache = cache
+        self._budget = budget
 
     def suggest(self, query: str) -> list[str]:
         query = " ".join(query.casefold().split())
         key = cache_key("suggest", type(self._inner).__name__, query)
         names = self._cache.get(key)
         if names is None:
+            if self._budget:
+                self._budget.spend()
             names = self._inner.suggest(query)
             self._cache.set(key, names, GEOCODE_TTL_SECONDS)
         return names

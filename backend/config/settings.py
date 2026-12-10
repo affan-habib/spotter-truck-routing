@@ -93,7 +93,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "plan": os.environ.get("PLAN_THROTTLE_RATE", "20/min"),
-        "suggest": os.environ.get("SUGGEST_THROTTLE_RATE", "120/min"),
+        "suggest": os.environ.get("SUGGEST_THROTTLE_RATE", "30/min"),
     },
     # Number of proxies in front of the app, so throttling sees the client's address.
     "NUM_PROXIES": int(os.environ.get("TRUSTED_PROXY_COUNT", "0")),
@@ -102,6 +102,10 @@ REST_FRAMEWORK = {
 
 # Providers (ADR-0004, ADR-0005). Without a TomTom key, the keyless development fallback is used.
 TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
+# Suggestions and position lookups sent to TomTom in a day, for all visitors together. They share
+# the free quota of 2,500 requests with planning, which must always have some left. Counted per
+# process unless REDIS_URL is set.
+PLACE_LOOKUP_DAILY_LIMIT = int(os.environ.get("PLACE_LOOKUP_DAILY_LIMIT", "800"))
 TRUCK_TARE_WEIGHT_LB = int(os.environ.get("TRUCK_TARE_WEIGHT_LB", "35000"))
 HTTP_USER_AGENT = os.environ.get("HTTP_USER_AGENT", "weather-aware-truck-routing/0.1")
 

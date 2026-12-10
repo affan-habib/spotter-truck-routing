@@ -13,6 +13,9 @@ from .base import ProviderBusy, ProviderError
 
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 RETRY_DELAY_SECONDS = 0.5
+# For lookups made while the driver types. The browser gives up soon, so a slow provider must not
+# keep one of the server's few threads busy for longer.
+QUICK_TIMEOUT = httpx.Timeout(3.0, connect=2.0)
 
 
 def build_client(user_agent: str, transport: httpx.BaseTransport | None = None) -> httpx.Client:

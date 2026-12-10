@@ -267,7 +267,9 @@ class FakeSuggester:
 def suggest(client, monkeypatch, query, error=None):
     suggester = FakeSuggester(error)
     monkeypatch.setattr(views, "get_suggester", lambda: suggester)
-    return client.get("/api/places/suggest/", {"q": query}), suggester
+    return client.post(
+        "/api/places/suggest/", {"q": query}, content_type="application/json"
+    ), suggester
 
 
 def test_places_are_suggested_from_three_letters(client, monkeypatch):

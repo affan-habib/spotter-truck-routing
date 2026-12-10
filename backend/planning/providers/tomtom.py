@@ -23,7 +23,7 @@ from .base import (
     ProviderError,
     unique_names,
 )
-from .http import JsonService
+from .http import QUICK_TIMEOUT, JsonService
 
 BASE_URL = "https://api.tomtom.com"
 KG_PER_LB = 0.45359237
@@ -63,6 +63,8 @@ class TomTomGeocoder:
         response = self._service.get(
             f"{self._base_url}/search/2/reverseGeocode/{point[0]:.5f},{point[1]:.5f}.json",
             {"key": self._key},
+            timeout=QUICK_TIMEOUT,
+            retry=False,
         )
         if response.status_code != 200:
             raise ProviderError(self._service.service, _describe(response))
@@ -99,6 +101,8 @@ class TomTomSuggester:
                 "idxSet": "Geo,PAD,Addr,Str",
                 "limit": 2 * MAX_SUGGESTIONS,  # some are dropped below
             },
+            timeout=QUICK_TIMEOUT,
+            retry=False,
         )
         if response.status_code != 200:
             raise ProviderError(self._service.service, _describe(response))

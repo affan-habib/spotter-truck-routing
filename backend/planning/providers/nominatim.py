@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from ..domain.models import LatLng, Place
 from .base import DataSource, OutsideCoverage, PlaceNotFound, ProviderError
-from .http import JsonService
+from .http import QUICK_TIMEOUT, JsonService
 
 BASE_URL = "https://nominatim.openstreetmap.org"
 
@@ -66,6 +66,8 @@ class NominatimGeocoder:
                 "accept-language": "en",
                 "addressdetails": 1,
             },
+            timeout=QUICK_TIMEOUT,
+            retry=False,
         )
         if response.status_code != 200:
             raise ProviderError(self._service.service, f"HTTP {response.status_code}")

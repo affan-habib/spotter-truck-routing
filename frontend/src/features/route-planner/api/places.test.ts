@@ -10,10 +10,12 @@ const suggest = () => suggestPlaces("st. l", new AbortController().signal);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("suggestPlaces", () => {
-  it("asks the API and returns the names", async () => {
+  it("asks the API and returns the names, and keeps the text out of the URL", async () => {
     answer({ suggestions: ["St. Louis, MO", 7] });
     expect(await suggest()).toEqual(["St. Louis, MO"]);
-    expect(vi.mocked(fetch).mock.calls[0][0]).toBe("https://api.test/api/places/suggest/?q=st.+l");
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("https://api.test/api/places/suggest/");
+    expect(init).toMatchObject({ method: "POST", body: '{"q":"st. l"}' });
   });
 
   it("returns null instead of throwing when the service fails", async () => {

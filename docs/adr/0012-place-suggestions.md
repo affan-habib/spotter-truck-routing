@@ -31,9 +31,14 @@ come from?
 
 Chosen option: "option 1".
 
-- **Endpoint:** `GET /api/places/suggest/?q=dal` returns up to five names. Fewer than three
-  letters return none without asking a provider. Answers are cached for 7 days, and the endpoint
-  has its own limit per address (`SUGGEST_THROTTLE_RATE`, 120 a minute).
+- **Endpoint:** `POST /api/places/suggest/` with `{"q": "dal"}` returns up to five names. It is a
+  POST so that typed addresses stay out of access logs. Fewer than three letters return none
+  without asking a provider. Answers are cached for 7 days.
+- **Limits:** 30 requests a minute per address (`SUGGEST_THROTTLE_RATE`), and 800 TomTom lookups a
+  day for all visitors together (`PLACE_LOOKUP_DAILY_LIMIT`), so that suggestions cannot use up the
+  quota that planning needs. After that, suggestions are not available until the next UTC day, and
+  trips are still planned. A slow provider is given up after 3 seconds without a retry, so waiting
+  suggestions cannot keep the server's threads from planning.
 - **With a TomTom key:** fuzzy search with `typeahead`, limited to cities, ZIP codes, streets and
   addresses in the United States.
 - **Without a key:** Open-Meteo's geocoding API, which knows US cities and ZIP codes.
@@ -53,14 +58,15 @@ Chosen option: "option 1".
 - Good, because drivers see that the fields are theirs to fill, and pick a name that exists.
 - Good, because planning still works when suggestions do not.
 - Bad, because suggestions use TomTom's daily quota: usually one to three requests for a new
-  place. The pause, the three-letter minimum and the cache limit this.
+  place. The pause, the three-letter minimum, the cache and the daily limit contain this.
+- Bad, because without Redis the daily count is kept per process and starts over on a restart.
 - Bad, because without a key only cities and ZIP codes are suggested, not street addresses.
 
 ### Confirmation
 
-Adapter tests check the requests and the parsing. API tests cover the minimum length, errors and
-the throttle. A browser test picks places with the mouse and with the keyboard, and another plans
-a trip while suggestions fail.
+Adapter tests check the requests and the parsing, the short timeout and the daily limit. API tests
+cover the minimum length, errors and the throttle. A browser test picks places with the mouse and
+with the keyboard, and another plans a trip while suggestions fail.
 
 ## Pros and cons of the options
 
