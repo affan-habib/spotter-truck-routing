@@ -8,6 +8,9 @@ Django's cache, in process memory by default or in Redis when `REDIS_URL` is set
 import os
 from pathlib import Path
 
+import sentry_sdk
+from sentry_sdk.integrations.django import DjangoIntegration
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -124,3 +127,24 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {"planning": {"handlers": ["console"], "level": "INFO"}},
 }
+
+# Error reports (ADR-0014). Without a DSN nothing is sent. Only the error, its stack trace and the
+# request's path and method leave the server: typed places, the driver's position, client
+# addresses and provider keys never do. The automatic integrations stay off because the httpx one
+# would record provider URLs, which contain both, and add tracing headers to provider requests.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
+SENTRY_OPTIONS = {
+    "release": os.environ.get("RENDER_GIT_COMMIT"),
+    "auto_enabling_integrations": False,
+    "integrations": [DjangoIntegration()],
+    "data_collection": {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "off"}, "response": {"mode": "off"}},
+        "http_bodies": [],
+        "url_query_params": {"mode": "off"},
+        "stack_frame_variables": False,
+    },
+}
+if SENTRY_DSN:
+    sentry_sdk.init(dsn=SENTRY_DSN, **SENTRY_OPTIONS)

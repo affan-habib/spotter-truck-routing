@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -15,4 +16,6 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// With SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT set, the build uploads source maps, so that
+// Sentry shows the original code, and then deletes them: the site never serves them.
+export default process.env.SENTRY_AUTH_TOKEN ? withSentryConfig(nextConfig, { silent: true, telemetry: false }) : nextConfig;

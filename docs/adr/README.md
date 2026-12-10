@@ -22,6 +22,7 @@ from [template.md](template.md).
 | [0011](0011-trip-playback-and-trip-time-zone.md) | One trip clock for the truck, the heatmap and the origin's time zone | Proposed |
 | [0012](0012-place-suggestions.md) | Place suggestions from TomTom, or Open-Meteo without a key | Proposed |
 | [0013](0013-one-page-on-small-screens.md) | One scrolling page on small screens, three columns on large ones; replaces the layout part of 0010 | Proposed |
+| [0014](0014-visits-and-error-reports.md) | PostHog for visits and Sentry for errors, without trip details | Proposed |
 
 ## Process
 

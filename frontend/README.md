@@ -21,6 +21,19 @@ first. The development server calls `http://localhost:8000/api`. Production buil
 
 Code lives in `src/features/route-planner/` (`api/`, `components/`, `hooks/`, `lib/`).
 
+## Visits and errors
+
+| Variable | Purpose |
+|----------|---------|
+| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project key (`phc_…`), for visits and planned trips |
+| `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` (the default) or `https://eu.i.posthog.com` |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry DSN, for errors in the browser |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional, at build time: upload source maps, so Sentry shows the original code |
+
+All are empty by default, which sends nothing, and all are read by `npm run build`, so a change
+needs a new build. Neither service is told where a trip starts or ends
+([ADR-0014](../docs/adr/0014-visits-and-error-reports.md)).
+
 ## End-to-end tests
 
 ```bash

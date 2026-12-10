@@ -55,7 +55,7 @@ export async function planRoutes(req: PlanRequest, signal?: AbortSignal): Promis
     // A busy or failing service may answer next time; a rejected trip must be changed first.
     throw new PlanError(
       typeof detail === "string" ? detail : `The planning service returned an error (${res.status}). Try again.`,
-      { retryable: res.status === 429 || res.status >= 500 },
+      { retryable: res.status === 429 || res.status >= 500, status: res.status },
     );
   }
   return body as PlanResponse;

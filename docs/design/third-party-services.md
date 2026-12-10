@@ -27,6 +27,14 @@ positions and ETAs, risk levels, route summaries, the recommendation and the cor
 | [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) | Geocoding, development fallback only | None | At most 1 request per second for the whole application. No bulk geocoding. | Send an identifying `User-Agent`, cache results, and credit OpenStreetMap. Never use it in production. | 2, cached for 7 days |
 | [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/) | Basemap, development default | None | For development and low-traffic use only | Show the attribution. Production must set a keyed tile provider through `NEXT_PUBLIC_MAP_TILE_URL`. | One request per visible tile |
 
+Two more services watch the app itself, and only when their keys are set
+([ADR-0014](../adr/0014-visits-and-error-reports.md)). Neither is told where a trip starts or ends.
+
+| Service | Used for | Key |
+|---------|----------|-----|
+| [PostHog](https://posthog.com/pricing) | Visits and planned trips, from the browser | `NEXT_PUBLIC_POSTHOG_KEY`, public |
+| [Sentry](https://sentry.io/pricing/) | Errors in the browser and the API | `NEXT_PUBLIC_SENTRY_DSN` and `SENTRY_DSN`, write-only |
+
 The API uses TomTom when `TOMTOM_API_KEY` is set, and the OSRM demo server and Nominatim when
 it is not ([ADR-0004](../adr/0004-routing-and-geocoding-providers.md)). Responses list the
 sources that produced them, and the UI shows a notice when the development fallback is in use.

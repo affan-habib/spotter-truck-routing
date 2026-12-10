@@ -16,6 +16,7 @@ import logging
 import math
 from typing import Any
 
+import sentry_sdk
 from rest_framework import status
 from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.response import Response
@@ -39,6 +40,10 @@ def handle_exception(exc: Exception, context: dict[str, Any]) -> Response | None
         code = status_for(exc)
         if code >= 500:
             logger.warning("Planning failed: %s", exc)
+            # Suggestions fail on every few keys typed, and only cost the driver a convenience.
+            if getattr(context.get("view"), "throttle_scope", None) == "plan":
+                # Sentry shows `exc.message`, which is written for the driver; add the cause.
+                sentry_sdk.capture_exception(exc, extras={"cause": str(exc)})
         return Response({"detail": exc.message}, status=code)
 
     if isinstance(exc, ValidationError):
@@ -67,6 +72,7 @@ def handle_exception(exc: Exception, context: dict[str, Any]) -> Response | None
     response = exception_handler(exc, context)
     if response is None:
         logger.error("Unexpected error while planning", exc_info=exc)
+        sentry_sdk.capture_exception(exc)
         return Response(
             {"detail": "Something went wrong while planning the trip. Try again."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
