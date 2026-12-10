@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOptions, formatDeparture, nextHour, startOfDay, withClock } from "./departure";
+import { dayOptions, formatDeparture, initialDeparture, nextHour, startOfDay, withClock } from "./departure";
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const now = at(10, 12, 20);
@@ -8,6 +8,13 @@ describe("scheduled departures", () => {
   it("offers the next whole hour first, also across midnight", () => {
     expect(nextHour(now)).toBe(at(10, 13));
     expect(nextHour(at(10, 23, 50))).toBe(at(11, 0));
+  });
+
+  it("starts at the time set before, also within the current hour, until it has passed", () => {
+    expect(initialDeparture(at(10, 12, 30), now)).toBe(at(10, 12, 30));
+    expect(initialDeparture(at(12, 6), now)).toBe(at(12, 6));
+    expect(initialDeparture(at(10, 12, 15), now)).toBe(at(10, 13));
+    expect(initialDeparture(null, now)).toBe(at(10, 13));
   });
 
   it("offers today and the next six days", () => {

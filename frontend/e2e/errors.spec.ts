@@ -29,6 +29,13 @@ test("checks the form and focuses the first problem", async ({ page }) => {
   await page.getByRole("button", { name: "Find the safest route" }).click();
   await expect(departure).toBeFocused();
   await expect(departure).toHaveAccessibleDescription("Choose a departure time no more than an hour in the past.");
+  await expect(departure).toHaveCSS("border-color", await load.evaluate((el) => {
+    // The same red as any other field with an error.
+    el.setAttribute("aria-invalid", "true");
+    const color = getComputedStyle(el).borderColor;
+    el.removeAttribute("aria-invalid");
+    return color;
+  }));
   await expect(page.getByRole("status")).toHaveText("");
 });
 

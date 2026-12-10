@@ -96,7 +96,7 @@ export function RoutePlanner() {
 
       <PlannerHeader onShowShortcuts={() => setHelpOpen(true)} />
 
-      {/* One set of components for every screen size (ADR-0010). Large screens show three
+      {/* One set of components for every screen size (ADR-0013). Large screens show three
           columns that scroll on their own. Small screens stack everything in one scrolling page:
           `contents` dissolves the left column, so the map and the truck can sit between the trip
           and the route cards. */}

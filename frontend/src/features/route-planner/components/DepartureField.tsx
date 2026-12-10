@@ -59,7 +59,8 @@ export function DepartureField({ value, onChange, id, className, error, errorId,
       <FieldIcon icon="departure">
         <button type="button" id={id} ref={buttonRef} onClick={(e) => open(e.currentTarget)}
           aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-value`} aria-describedby={error ? errorId : undefined}
-          className={`${className} cursor-pointer truncate text-left ${error ? "border-red-600" : ""}`}>
+          data-invalid={error ? true : undefined} // aria-invalid is not for buttons
+          className={`${className} cursor-pointer truncate text-left`}>
           <span id={`${id}-value`}>{formatDeparture(value ?? minute, minute)}</span>
         </button>
       </FieldIcon>

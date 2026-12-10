@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Checkpoint, LatLng, PlanResponse } from "../api/types";
 import type { MapViewRequest } from "../components/RouteMap";
 import { scrollToMap } from "../lib/mapPanel";
@@ -41,6 +41,8 @@ export function useTrip(plan: PlanResponse | null) {
   const maxHour = plan ? plan.heatmap.hours - 1 : 0;
   const playback = useTripPlayback(track ? Math.min(track.arrivalHour, maxHour) : 0, maxHour);
   const { hour, seek } = playback;
+  // A new plan starts at its departure, even when the truck was moved while the plan was loading.
+  useLayoutEffect(() => seek(0), [plan, seek]);
   const truck = track ? truckAt(track, hour) : null;
 
   /** Moves the truck, and with it everything on screen, to a checkpoint. */

@@ -125,6 +125,41 @@ test("leaves now unless a time is scheduled", async ({ page }) => {
   expect(Math.abs(Date.now() - departure)).toBeLessThan(60_000);
 });
 
+test("reopens the departure picker at a time set within the current hour", async ({ page }) => {
+  await page.clock.install({ time: new Date().setHours(12, 5, 0, 0) });
+  await page.reload();
+  const departureField = page.getByRole("button", { name: /^Departure/ });
+  const picker = page.getByRole("dialog", { name: "Departure" });
+  await departureField.click();
+  await page.clock.runFor(1_000); // the wheels settle
+  await picker.getByRole("option", { name: "12", exact: true }).click();
+  await picker.getByRole("option", { name: "30", exact: true }).click();
+  await picker.getByRole("button", { name: "Set time" }).click();
+  await expect(departureField).toHaveText("Today, 12:30 PM");
+
+  await departureField.click();
+  await page.clock.runFor(1_000);
+  await picker.getByRole("button", { name: "Set time" }).click();
+  await expect(departureField).toHaveText("Today, 12:30 PM");
+});
+
+test("starts a new trip at its departure, even when the truck was moved while it loaded", async ({ page }) => {
+  await planDefaultTrip(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route("**/api/routes/plan/", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const slider = page.getByRole("slider", { name: "Forecast hour" });
+  await planTrip(page, { destination: "Omaha, NE" });
+  await slider.fill("5");
+  await expect(slider).toHaveValue("5");
+  answer();
+  await expect(page.getByRole("heading", { name: "Denver, CO to Omaha, NE" })).toBeVisible();
+  await expect(slider).toHaveValue("0");
+});
+
 test("plays with reduced motion in whole hours", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await planDefaultTrip(page);
@@ -229,18 +264,25 @@ function heatmapSignature(page: Page) {
 const scenePixels = (page: Page) =>
   page.getByRole("region", { name: "Current checkpoint" }).locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
 
+/** The weather picture once it has stopped changing. The last drawing can come a frame after the click that stops it. */
+async function settledScene(page: Page) {
+  let pixels = "";
+  await expect(async () => {
+    pixels = await scenePixels(page);
+    await page.waitForTimeout(200);
+    expect(await scenePixels(page)).toBe(pixels);
+  }).toPass({ timeout: 5_000 });
+  return pixels;
+}
+
 test("moves the weather picture while playing and holds it while paused", async ({ page }) => {
   await planDefaultTrip(page);
-  const still = await scenePixels(page);
-  await page.waitForTimeout(200);
-  expect(await scenePixels(page)).toBe(still);
+  const still = await settledScene(page);
 
   await page.getByRole("button", { name: "Play" }).click();
   await expect.poll(() => scenePixels(page)).not.toBe(still);
   await page.getByRole("button", { name: "Pause" }).click();
-  const paused = await scenePixels(page);
-  await page.waitForTimeout(200);
-  expect(await scenePixels(page)).toBe(paused);
+  await settledScene(page);
 });
 
 test("offers to show all routes once the map has moved away from them", async ({ page }) => {
@@ -348,6 +390,26 @@ test("starts a trip at the driver's own position", async ({ page, context }) => 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(origin).toHaveValue("Denver, CO");
+});
+
+test("clears the origin's error when the position arrives after a submit", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 39.74, longitude: -104.98 });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route("**/api/places/locate/", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const origin = page.getByLabel("Origin");
+  await origin.click();
+  await page.getByRole("option", { name: "Use my current location" }).click();
+  await page.getByRole("button", { name: "Find the safest route" }).click();
+  await expect(origin).toHaveAccessibleDescription("Enter where the trip starts.");
+
+  answer();
+  await expect(origin).toHaveValue("Denver, CO");
+  await expect(origin).toHaveAccessibleDescription("");
 });
 
 test("plans a trip when suggestions are not available", async ({ page }) => {

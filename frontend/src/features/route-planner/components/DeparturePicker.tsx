@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dayOptions, MINUTES, nextHour, startOfDay, withClock } from "../lib/departure";
+import { dayOptions, initialDeparture, MINUTES, startOfDay, withClock } from "../lib/departure";
 import { Wheel, WHEEL_ROW } from "./Wheel";
 
 interface Props {
@@ -16,7 +16,7 @@ const HALVES = [{ value: 0, label: "AM" }, { value: 12, label: "PM" }];
 
 /** Scroll to a day and a time and set it, or leave now. Nothing changes until a button is pressed. */
 export function DeparturePicker({ value, now, onChoose }: Props) {
-  const [chosen, setChosen] = useState(() => Math.max(value ?? 0, nextHour(now)));
+  const [chosen, setChosen] = useState(() => initialDeparture(value, now));
   const day = startOfDay(chosen);
   const clock = new Date(chosen);
   const hours = clock.getHours();

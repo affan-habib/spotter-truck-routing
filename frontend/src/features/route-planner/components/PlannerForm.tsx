@@ -20,7 +20,7 @@ interface Props {
 // 16px text on small screens stops iOS Safari from zooming into a focused field.
 const inputClass =
   "block min-h-12 w-full rounded-lg border-2 border-transparent bg-neutral-100 pl-10 pr-3 text-base font-normal text-ink " +
-  "placeholder:text-neutral-500 lg:min-h-11 lg:text-sm focus:border-accent focus:bg-white focus:outline-none aria-[invalid=true]:border-red-600";
+  "placeholder:text-neutral-600 lg:min-h-11 lg:text-sm focus:border-accent focus:bg-white focus:outline-none aria-[invalid=true]:border-red-600 data-invalid:border-red-600";
 
 export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Props) {
   // The departure choices start at the current time in the viewer's time zone, which only the
@@ -54,10 +54,13 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
     });
   }
 
-  /** Editing a field clears its error; the next submit validates again. */
+  /**
+   * Editing a field clears its error; the next submit validates again. The errors are read when
+   * they are updated, because the current location can arrive after a submit that it started before.
+   */
   function edit<T>(field: TripField, set: (value: T) => void, value: T) {
     set(value);
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   }
 
   const fieldProps = (field: TripField) => ({

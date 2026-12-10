@@ -16,6 +16,11 @@ export function nextHour(now: number): number {
   return d.setHours(d.getHours() + 1, 0, 0, 0);
 }
 
+/** The time a picker starts at: the one set before while it is still to come, or else the next whole hour. */
+export function initialDeparture(value: number | null, now: number): number {
+  return value !== null && value > now ? value : nextHour(now);
+}
+
 export function startOfDay(ms: number): number {
   return new Date(ms).setHours(0, 0, 0, 0);
 }
