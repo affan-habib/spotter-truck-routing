@@ -191,6 +191,21 @@ function heatmapSignature(page: Page) {
   });
 }
 
+test("offers to show all routes once the map has moved away from them", async ({ page }) => {
+  await planDefaultTrip(page);
+  const showAll = page.getByRole("button", { name: "Show all routes" });
+  await page.waitForTimeout(1_000); // the flight to the routes
+  await expect(showAll).toBeHidden();
+
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  await zoomIn.click();
+  await expect(showAll).toBeVisible();
+
+  await showAll.click();
+  await expect(showAll).toBeHidden();
+  await expect(page.locator("#route-map")).toBeFocused();
+});
+
 test("suggests places while typing", async ({ page }) => {
   const origin = page.getByLabel("Origin");
   const destination = page.getByLabel("Destination");

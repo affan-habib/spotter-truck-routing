@@ -78,6 +78,7 @@ export function RoutePlanner() {
   );
   const truck = track ? truckAt(track, hour) : null;
   const [showHeatmap, setShowHeatmap] = useState(true);
+  const [routesInView, setRoutesInView] = useState(true);
 
   // ---------- the trip form: open until there is a plan, then folded into the trip summary ----------
 
@@ -272,7 +273,7 @@ export function RoutePlanner() {
             <RouteMap plan={plan} selectedId={selectedId} onSelect={select} timeZone={zone?.id ?? "UTC"} showHeatmap={showHeatmap}
               heatmapFrame={plan && track ? heatmapFrame(track.departureMs, hour, plan.heatmap.hours) : 0}
               truck={truck && { position: truck.position, facing: truck.facing, level: truck.checkpoint.risk_level }}
-              followTruck={playing} viewRequest={viewRequest} />
+              followTruck={playing} viewRequest={viewRequest} onRoutesInViewChange={setRoutesInView} />
             {plan && (
               <>
                 <div className="absolute left-3 top-3 z-[1000] flex flex-wrap gap-2">
@@ -282,10 +283,17 @@ export function RoutePlanner() {
                       aria-keyshortcuts="H" className="size-4 accent-ink outline-none" />
                     Weather heatmap
                   </label>
-                  <button type="button" onClick={() => requestView({ kind: "fit-routes" })} aria-keyshortcuts="F"
-                    className="min-h-11 rounded-full bg-white px-4 text-sm font-medium text-ink shadow-md hover:bg-neutral-100 focus-ring">
-                    Fit routes
-                  </button>
+                  {!routesInView && (
+                    <button type="button" aria-keyshortcuts="F"
+                      onClick={() => {
+                        requestView({ kind: "fit-routes" });
+                        // The button goes away once the routes are in view, so move focus off it.
+                        document.getElementById(MAP_ID)?.focus({ preventScroll: true });
+                      }}
+                      className="min-h-11 rounded-full bg-white px-4 text-sm font-medium text-ink shadow-md hover:bg-neutral-100 focus-ring">
+                      Show all routes
+                    </button>
+                  )}
                 </div>
                 <RiskLegend className="pointer-events-none absolute right-3 top-3 z-[1000] space-y-1 rounded-xl bg-white/95 px-3 py-2.5 shadow-md max-sm:hidden" />
               </>

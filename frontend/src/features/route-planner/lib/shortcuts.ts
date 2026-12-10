@@ -6,7 +6,7 @@ export const SHORTCUTS = [
   { keys: ["[", "]"], description: "Move the truck and the forecast one hour back or forward" },
   { keys: ["p"], description: "Play or pause the trip" },
   { keys: ["h"], description: "Show or hide the weather heatmap" },
-  { keys: ["f"], description: "Fit all routes on the map" },
+  { keys: ["f"], description: "Show all routes on the map" },
   { keys: ["m"], description: "Move focus to the map (then arrow keys pan, + and − zoom)" },
 ] as const;
 

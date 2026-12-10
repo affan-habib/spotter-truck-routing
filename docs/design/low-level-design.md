@@ -191,9 +191,10 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 |-------|-------|-------|
 | Request lifecycle (`plan`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads. A failure clears it, so old routes are never read as the answer to the trip that failed. `error` holds the message and whether a retry can help; `retry()` repeats the last request. The request is aborted on unmount. |
 | Selected route | `RoutePlanner` | Stored together with its plan, so a new plan selects its recommended route without an effect. |
-| Map view requests ("fit routes", "show checkpoint") | `RoutePlanner` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
+| Map view requests ("show all routes", "show checkpoint") | `RoutePlanner` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
 | Moment shown, playing, speed | `useTripPlayback` | Hours after departure, advanced with `requestAnimationFrame`. Reset to 0 on each submit. Moving the slider stops playback; Play after arrival starts over ([ADR-0011](../adr/0011-trip-playback-and-trip-time-zone.md)). |
 | Truck position, weather, next hazard | derived | Calculated from the selected route's checkpoints and the moment shown; never stored. |
+| Whether the map shows all routes | `RoutePlanner` | Reported by `RouteMap` after each move. "Show all routes" appears only when it would change something. |
 | Heatmap visibility | `RoutePlanner` | Independent of playback. |
 | Heatmap overlay and canvas | `WeatherHeatmapLayer` | Recreated when the plan or visibility changes. The canvas is redrawn only when the hour changes. |
 | Map size | `RouteMap` | A `ResizeObserver` calls `invalidateSize` when the layout changes the container's size. |
@@ -213,7 +214,7 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 
 ### Map navigation
 
-- "Fit routes" and new plans fly to the routes' bounds. Padding keeps the routes clear of the
+- "Show all routes" and new plans fly to the routes' bounds. Padding keeps the routes clear of the
   overlays, which are measured at the moment of fitting.
 - Choosing a checkpoint in the list moves the truck there. The map pans only when that point is
   out of view, and keeps its zoom.
@@ -230,7 +231,7 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 | `[`, `]` | Move the truck and the forecast one hour back or forward |
 | `p` | Play or pause the trip |
 | `h` | Show or hide the heatmap |
-| `f` | Fit all routes on the map |
+| `f` | Show all routes on the map |
 | `m` | Move focus to the map, where arrow keys pan and `+`/`-` zoom |
 
 Shortcuts are ignored while typing in a field, with Ctrl, Alt or ⌘ held, and while a dialog is

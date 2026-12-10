@@ -42,11 +42,13 @@ interface Props {
   followTruck: boolean;
   timeZone: string;
   viewRequest: MapViewRequest | null;
+  /** Whether the map still shows all the routes, after each move. Must keep its identity. */
+  onRoutesInViewChange: (inView: boolean) => void;
 }
 
 /** Client-only (Leaflet reads `window` on import); loaded through next/dynamic with ssr: false. */
 export default function RouteMap({
-  plan, selectedId, onSelect, heatmapFrame, showHeatmap, truck, followTruck, timeZone, viewRequest,
+  plan, selectedId, onSelect, heatmapFrame, showHeatmap, truck, followTruck, timeZone, viewRequest, onRoutesInViewChange,
 }: Props) {
   const instructionsId = useId();
   // One canvas renderer per map. Extra padding keeps routes drawn while panning; tolerance
@@ -80,7 +82,7 @@ export default function RouteMap({
             <WeatherHeatmapLayer heatmap={plan.heatmap} frame={heatmapFrame} visible={showHeatmap} />
             <RouteLayers plan={plan} selectedId={selectedId} onSelect={onSelect} timeZone={timeZone} />
             {truck && <TruckMarker truck={truck} follow={followTruck} />}
-            <ViewController plan={plan} request={viewRequest} />
+            <ViewController plan={plan} request={viewRequest} onRoutesInViewChange={onRoutesInViewChange} />
           </>
         )}
       </MapContainer>
@@ -118,8 +120,24 @@ function InvalidateOnResize() {
  * routes", or a point the map has to show, which keeps the zoom). `request` always belongs to
  * the current plan: the planner drops requests made for an earlier one.
  */
-function ViewController({ plan, request }: { plan: PlanResponse; request: MapViewRequest | null }) {
+function ViewController({ plan, request, onRoutesInViewChange }: {
+  plan: PlanResponse; request: MapViewRequest | null; onRoutesInViewChange: (inView: boolean) => void;
+}) {
   const map = useMap();
+
+  useEffect(() => {
+    // The flight to a new plan's routes ends with a move, so until then they count as in view.
+    onRoutesInViewChange(true);
+    const landsAt = Date.now() + FLY_SECONDS * 1000;
+    const report = () => {
+      const inView = showsRoutes(map, plan);
+      if (inView || Date.now() >= landsAt) onRoutesInViewChange(inView);
+    };
+    map.on("moveend", report);
+    return () => {
+      map.off("moveend", report);
+    };
+  }, [map, plan, onRoutesInViewChange]);
 
   useEffect(() => {
     fitRoutes(map, plan);
@@ -138,18 +156,30 @@ function ViewController({ plan, request }: { plan: PlanResponse; request: MapVie
 // Room for the controls along the top edge and for route labels that reach past the lines.
 const FIT_PADDING = { top: 72, side: 44, bottom: 36 };
 
+const FIT_OPTIONS: L.FitBoundsOptions = {
+  paddingTopLeft: [FIT_PADDING.side, FIT_PADDING.top],
+  paddingBottomRight: [FIT_PADDING.side, FIT_PADDING.bottom],
+  maxZoom: 10,
+};
+
+const routesBounds = (plan: PlanResponse) => L.latLngBounds(plan.routes.flatMap((r) => r.geometry));
+
 function fitRoutes(map: L.Map, plan: PlanResponse) {
-  const bounds = L.latLngBounds(plan.routes.flatMap((r) => r.geometry));
+  const bounds = routesBounds(plan);
   if (!bounds.isValid()) return;
   // A new plan also changes the layout around the map; use its size as it is now.
   map.invalidateSize({ animate: false });
-  const options: L.FitBoundsOptions = {
-    paddingTopLeft: [FIT_PADDING.side, FIT_PADDING.top],
-    paddingBottomRight: [FIT_PADDING.side, FIT_PADDING.bottom],
-    maxZoom: 10,
-  };
-  if (prefersReducedMotion()) map.fitBounds(bounds, { ...options, animate: false });
-  else map.flyToBounds(bounds, { ...options, duration: FLY_SECONDS });
+  if (prefersReducedMotion()) map.fitBounds(bounds, { ...FIT_OPTIONS, animate: false });
+  else map.flyToBounds(bounds, { ...FIT_OPTIONS, duration: FLY_SECONDS });
+}
+
+/** Whether all the routes are on screen, at close to the size that fitting them gives. */
+function showsRoutes(map: L.Map, plan: PlanResponse): boolean {
+  const bounds = routesBounds(plan);
+  if (!bounds.isValid()) return true;
+  const padding = L.point(2 * FIT_PADDING.side, FIT_PADDING.top + FIT_PADDING.bottom);
+  const fittedZoom = Math.min(FIT_OPTIONS.maxZoom ?? MAX_ZOOM, map.getBoundsZoom(bounds, false, padding));
+  return map.getBounds().contains(bounds) && map.getZoom() > fittedZoom - 1;
 }
 
 /** Memoised, so playback (which only moves the truck and the heatmap) skips this subtree. */
