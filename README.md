@@ -43,6 +43,8 @@ only; their usage policies are summarised in the [backend README](backend/README
 | `frontend/` | `npm run typecheck`, `npm run lint`, `npm test` |
 | `frontend/` | `npm run test:e2e`: browser tests of the built app and the API (see below) |
 
+GitHub Actions runs all of them on every pull request and on `main`.
+
 The end-to-end tests need uv and Playwright's Chromium, installed once with
 `npx playwright install chromium`. They start their own API, frontend and provider stub on
 ports 8110, 3310 and 8190, so the app under test calls no external services; only the build
