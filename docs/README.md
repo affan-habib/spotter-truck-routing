@@ -30,6 +30,7 @@ docs/
 | Average risk | The mile-weighted mean risk score of a route ([ADR-0007](adr/0007-route-ranking.md)) |
 | Corridor | The area within 40 miles of any route option |
 | Heatmap | Hourly risk levels for a grid of cells covering the corridor, for 0 to 48 hours after departure ([ADR-0008](adr/0008-corridor-heatmap.md)) |
+| Place suggestion | A US place name offered while typing an origin or destination ([ADR-0012](adr/0012-place-suggestions.md)) |
 | Trip playback | Moving the truck along the selected route, with the heatmap showing the same hour ([ADR-0011](adr/0011-trip-playback-and-trip-time-zone.md)) |
 | Trip time zone | The origin's time zone, used for every time shown with a plan ([ADR-0011](adr/0011-trip-playback-and-trip-time-zone.md)) |
 | Load weight | The cargo weight entered by the driver, in pounds |

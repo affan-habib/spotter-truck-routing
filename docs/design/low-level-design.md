@@ -89,6 +89,17 @@ by field.
 | 503 | A provider is over its quota or busy |
 | 500 | An unexpected error; the response is still JSON with a `detail` |
 
+### `GET /api/places/suggest/?q=dal`
+
+Names for a partly typed origin or destination, best first, at most five:
+
+```json
+{ "suggestions": ["Dallas, TX", "Dalton, GA"] }
+```
+
+`q` has up to 200 characters; fewer than three letters return an empty list. Errors use the same
+format and status codes as above ([ADR-0012](../adr/0012-place-suggestions.md)).
+
 ### `GET /api/health/`
 
 Returns `{"status": "ok"}`. Used by the host's health check.
@@ -108,18 +119,21 @@ frontend/src/
     api/
       types.ts                wire contract (section 1)
       client.ts               planRoutes(): POST to the API, 60 s timeout, readable PlanError messages
+      places.ts               suggestPlaces(): names for a partly typed place, never an error
       errors.ts               PlanError, which says whether sending the same trip again can help
     hooks/
       usePlanRoutes.ts        owns the in-flight request: abort, late-response guard, retry
+      usePlaceSuggestions.ts  waits for a pause in typing and keeps only the latest search
       useTripPlayback.ts      owns the moment shown and the animation that advances it
       useKeyboardShortcuts.ts document key listener; the shortcuts on/off preference
     components/
       RoutePlanner.tsx        page layout and state, shortcut handlers, live status
       TripSummary.tsx         the planned trip in short, with "Edit trip"
       PlannerForm.tsx         trip form; shows each field's error and focuses the first one
+      PlaceField.tsx          place input with suggestions (combobox)
       PlanNotes.tsx           the API's notices and the data-source credits
       RouteList.tsx           ranked route cards (radio group)
-      CheckpointTable.tsx     every checkpoint as text, with "show on map"
+      CheckpointList.tsx      every checkpoint as text, in step with the truck
       RouteSwitcher.tsx       compact route picker above the map on small screens
       RouteChip.tsx           a route's letter in its colour
       RiskStrip.tsx           a route's risk from start to end as one bar
@@ -154,6 +168,7 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 - The API address comes from `NEXT_PUBLIC_API_URL`, which is fixed at build time. The
   development server falls back to `http://localhost:8000/api`; a production build without it
   says that the site is not connected.
+- The place fields start empty and suggest names after three letters and a 250 ms pause.
 - The form checks each field before sending, with the API's limits: both places, two different
   places, a departure from an hour ago to seven days ahead, and a load of 1 to 80,000 lb. This
   also catches a tab left open for hours, whose departure time has passed.
@@ -195,7 +210,8 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 
 - "Fit routes" and new plans fly to the routes' bounds. Padding keeps the routes clear of the
   overlays, which are measured at the moment of fitting.
-- "Show on map" for a checkpoint flies to it (at least zoom 9) and opens its details.
+- Choosing a checkpoint in the list moves the truck there. The map pans only when that point is
+  out of view, and keeps its zoom.
 - Zoom moves in 0.25 steps, and tiles keep a buffer of four rows around the view for smoother
   panning. Under reduced motion, every move is instant.
 
@@ -231,8 +247,8 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
   changes over the hours. It also serves blank map tiles, and tests can arm it to fail requests.
 - The journeys: a plan with its recommendation and credits; choosing routes by mouse, arrow keys
   number keys and the map labels; driving the truck into the storm; times in the origin's zone;
-  playback with reduced motion; the slider, `[`, `]`, Play and the heatmap toggle; showing a
-  checkpoint on the map; the shortcuts dialog and its off switch; form validation, including a
+  playback with reduced motion; the slider, `[`, `]`, Play and the heatmap toggle; the
+  checkpoint list and the truck in step; picking suggested places with mouse and keyboard; the shortcuts dialog and its off switch; form validation, including a
   departure that has passed; recovery from a provider failure with "Try again"; an unknown
   place, which offers no retry and clears the last plan; and the phone layout, where results
   come into view.
@@ -386,17 +402,19 @@ class WeatherProvider(Protocol):
 | `HTTP_USER_AGENT` | `weather-aware-truck-routing/0.1` | Identifies the app to providers; add contact details when hosting |
 | `REDIS_URL` | unset | Unset: local-memory cache |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans per IP address |
+| `SUGGEST_THROTTLE_RATE` | `120/min` | Place suggestion requests per IP address |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, so throttling sees the client's address |
 | `TOMTOM_BASE_URL` | `https://api.tomtom.com` | Provider base URLs. End-to-end tests point them at a local stub. |
 | `OSRM_BASE_URL` | `https://router.project-osrm.org` | |
 | `NOMINATIM_BASE_URL` | `https://nominatim.openstreetmap.org` | |
 | `OPEN_METEO_BASE_URL` | `https://api.open-meteo.com` | |
+| `OPEN_METEO_GEOCODING_BASE_URL` | `https://geocoding-api.open-meteo.com` | Suggestions without a TomTom key |
 
 A local `.env` file is read at start-up; variables already set in the environment win.
 
 ### 3.9 Testing
 
-`uv run pytest` runs 135 tests in about a second, with no network calls.
+`uv run pytest` runs 142 tests in about a second, with no network calls.
 
 | File | What it covers |
 |------|----------------|

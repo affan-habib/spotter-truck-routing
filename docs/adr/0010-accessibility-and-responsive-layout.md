@@ -31,8 +31,10 @@ Chosen option: "option 1".
 
 - **Route lists** follow the WAI-ARIA radio group pattern: one Tab stop, arrow keys move the
   selection, Home and End jump to the ends.
-- **Every checkpoint** is listed in a table with a caption, column headers, the risk level in
-  words and the reasons. Each row has a button that shows the checkpoint on the map.
+- **Every checkpoint** is listed in driving order next to the conditions at the truck, with its
+  arrival time, weather, risk level in words and reasons. The list follows the truck, and
+  choosing a checkpoint moves the truck there. It is folded on small screens.
+- **Place fields** follow the WAI-ARIA combobox pattern ([ADR-0012](0012-place-suggestions.md)).
 - **Single-key shortcuts** (`?`, `/`, `1`–`3`, `[`, `]`, `p`, `h`, `f`, `m`) are ignored while
   typing, when Ctrl, Alt or ⌘ is held, and while a dialog is open. They can be turned off in
   the shortcuts dialog (WCAG 2.1.4). The dialog is a native modal `<dialog>`.
@@ -41,7 +43,7 @@ Chosen option: "option 1".
 - **Reduced motion:** map fly animations and smooth scrolling are off when the system asks for
   reduced motion, and playback moves in whole hours instead of gliding.
 - **Wide screens:** three columns show the trip and its routes, the map with the playback bar,
-  and the conditions at the truck. On laptops the third column moves under the map.
+  and the conditions at the truck with the checkpoints. Laptops get the same with narrower sides.
 - **Small screens:** one scrolling page in the order a driver needs it: the trip, the
   recommendation and route picker, the map with playback, the conditions at the truck, then the
   full route cards. After planning, the form folds into a trip summary and the results scroll

@@ -20,6 +20,7 @@ from [template.md](template.md).
 | [0009](0009-frontend-demo-data.md) | Demo data in the frontend until the API exists | Deprecated: removed when the API was connected |
 | [0010](0010-accessibility-and-responsive-layout.md) | Accessibility, keyboard shortcuts and responsive layout | Accepted |
 | [0011](0011-trip-playback-and-trip-time-zone.md) | One trip clock for the truck, the heatmap and the origin's time zone | Proposed |
+| [0012](0012-place-suggestions.md) | Place suggestions from TomTom, or Open-Meteo without a key | Proposed |
 
 ## Process
 
@@ -39,4 +40,4 @@ renumbered and accepted by Affan Habib. Old to new numbers: 0001 → 0001 and 00
 ADR-0010 is new.
 
 Later that day the layout described in ADR-0010 was updated in place for the redesign, before
-its first release, and ADR-0011 was added.
+its first release, and ADR-0011 and ADR-0012 were added.
