@@ -45,7 +45,9 @@ time zone lets times be compared and subtracted.
   Open-Meteo lookup that runs beside the forecasts and is cached for 7 days. If the lookup
   fails, the plan is still returned with `null`, and the page uses the viewer's zone and says so.
 - **The departure field** is a native date and time input, so it stays in the viewer's local
-  time, and its hint names that zone.
+  time. A note that named that zone was removed as clutter: for a trip that starts where the
+  viewer is, which is the usual case, it said nothing new. The trip summary shows the departure in
+  the origin's zone.
 
 ### Consequences
 

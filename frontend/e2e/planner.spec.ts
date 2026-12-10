@@ -77,7 +77,6 @@ test("shows times in the origin's time zone", async ({ browser }) => {
   const context = await browser.newContext({ timezoneId: "Asia/Karachi", viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.getByLabel("Departure")).toHaveAccessibleDescription("Your local time (GMT+5)");
   const typed = await page.getByLabel("Departure").inputValue();
   await planDefaultTrip(page);
 

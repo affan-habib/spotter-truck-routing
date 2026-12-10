@@ -15,12 +15,6 @@ interface Props {
   destinationRef?: (el: HTMLInputElement | null) => void;
 }
 
-/** "GMT+5" or "MST": the zone the departure field is read in. */
-function viewerZoneName(): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZoneName: "short" }).formatToParts();
-  return parts.find((part) => part.type === "timeZoneName")?.value ?? "";
-}
-
 // 16px text on small screens stops iOS Safari from zooming into a focused field.
 const inputClass =
   "mt-1 block min-h-12 w-full rounded-lg border-2 border-transparent bg-neutral-100 px-3 text-base font-normal text-ink " +
@@ -66,7 +60,7 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
   const fieldProps = (field: TripField) => ({
     id: `${id}-${field}`,
     "aria-invalid": errors[field] ? true : undefined,
-    "aria-describedby": errors[field] ? `${id}-${field}-error` : field === "departure" ? `${id}-departure-zone` : undefined,
+    "aria-describedby": errors[field] ? `${id}-${field}-error` : undefined,
     className: inputClass,
   });
   const errorText = (field: TripField) =>
@@ -98,11 +92,7 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
           <input {...fieldProps("departure")} type="datetime-local" value={departure} required
             onChange={(e) => edit("departure", setDeparture, e.target.value)}
             ref={(el) => { fieldRefs.current.departure = el; }} />
-          {errorText("departure") || (
-            <p id={`${id}-departure-zone`} className="mt-1 text-xs font-normal text-neutral-600">
-              Your local time ({viewerZoneName()})
-            </p>
-          )}
+          {errorText("departure")}
         </label>
         <label className="block text-sm font-medium text-ink">
           Load weight (lb)
@@ -127,7 +117,7 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
         </div>
       </fieldset>
       <button type="submit" disabled={pending}
-        className="min-h-12 w-full rounded-lg bg-ink px-4 text-base font-medium text-white hover:bg-neutral-700 focus-ring
+        className="h-11 w-full rounded-lg bg-ink px-4 text-sm font-medium text-white hover:bg-neutral-700 focus-ring lg:h-10
           disabled:cursor-wait disabled:opacity-70">
         {pending ? "Planning routes…" : "Plan routes"}
       </button>
@@ -135,13 +125,36 @@ export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Pr
   );
 }
 
+/**
+ * Shown until the browser can fill in the default departure. It has the form's labels and the
+ * same heights, so nothing below it moves when the form replaces it.
+ */
 export function PlannerFormSkeleton() {
   return (
-    <div className="space-y-3" aria-hidden>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-14 rounded-lg bg-neutral-100 motion-safe:animate-pulse" />
-      ))}
-      <div className="h-12 rounded-lg bg-ink/60" />
+    <div className="space-y-4" aria-hidden>
+      <p className="text-xl font-bold tracking-tight text-ink">Plan a trip</p>
+      <div className="grid gap-3">
+        <SkeletonField label="Origin" />
+        <SkeletonField label="Destination" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+        <SkeletonField label="Departure" />
+        <SkeletonField label="Load weight (lb)" />
+      </div>
+      <div className="text-sm font-medium text-ink">
+        Check the weather every
+        <div className="mt-1 h-12 rounded-lg bg-neutral-100 motion-safe:animate-pulse" />
+      </div>
+      <div className="h-11 rounded-lg bg-ink/60 lg:h-10" />
+    </div>
+  );
+}
+
+function SkeletonField({ label }: { label: string }) {
+  return (
+    <div className="text-sm font-medium text-ink">
+      {label}
+      <div className="mt-1 h-12 rounded-lg bg-neutral-100 motion-safe:animate-pulse lg:h-11" />
     </div>
   );
 }

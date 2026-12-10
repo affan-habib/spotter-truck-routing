@@ -42,6 +42,23 @@ test("shows a checkpoint from the list on the map", async ({ page }) => {
   await expect(page.locator(".truck-badge")).toBeInViewport();
 });
 
+test("loads without moving the page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const shifts: number[] = [];
+    Object.assign(window, { shifts });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) shifts.push((entry as PerformanceEntry & { value: number }).value);
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Plan routes" })).toBeVisible();
+  await expect(page.locator(".leaflet-container")).toBeVisible();
+  await page.waitForTimeout(300); // shifts are reported just after the frame that caused them
+
+  const total = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts.reduce((a, b) => a + b, 0));
+  expect(total).toBeLessThan(0.02);
+});
+
 test("shows an error next to the form", async ({ page }) => {
   await planDefaultTrip(page);
   await planTrip(page, { origin: "Atlantis, ZZ" });
