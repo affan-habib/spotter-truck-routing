@@ -212,6 +212,38 @@ test("suggests places while typing", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("3 routes found. Route B is recommended.");
 });
 
+test("says what the place search is doing, and accepts what was typed", async ({ page }) => {
+  const origin = page.getByLabel("Origin");
+  const options = page.getByRole("option");
+  const says = (text: string) => page.locator("p:not([aria-live])").filter({ hasText: text, visible: true });
+
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route("**/api/places/suggest/**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await origin.pressSequentially("de");
+  await expect(says("Keep typing to see places")).toBeVisible();
+  await origin.pressSequentially("n");
+  await expect(says("Searching…")).toBeVisible();
+  answer();
+  await expect(options).toHaveText(["Denver, CO"]);
+  await expect(says("Searching…")).toHaveCount(0);
+
+  await origin.fill("Nowhere Special");
+  await expect(says("No matching places")).toBeVisible();
+  await options.filter({ hasText: "Use “Nowhere Special”" }).click();
+  await expect(options).toHaveCount(0);
+  await expect(origin).toHaveValue("Nowhere Special");
+
+  await page.unroute("**/api/places/suggest/**");
+  await page.route("**/api/places/suggest/**", (route) => route.abort());
+  await origin.fill("Chicago");
+  await expect(says("Suggestions aren't available right now")).toBeVisible();
+  await expect(options).toHaveText(["Use “Chicago”"]);
+});
+
 test("plans a trip when suggestions are not available", async ({ page }) => {
   await page.route("**/api/places/suggest/**", (route) => route.abort());
   await planDefaultTrip(page);

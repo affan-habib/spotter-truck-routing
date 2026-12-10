@@ -16,10 +16,10 @@ describe("suggestPlaces", () => {
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe("https://api.test/api/places/suggest/?q=st.+l");
   });
 
-  it("gives no suggestions instead of an error when the service fails", async () => {
+  it("returns null instead of throwing when the service fails", async () => {
     answer({ detail: "Busy" }, 503);
-    expect(await suggest()).toEqual([]);
+    expect(await suggest()).toBeNull();
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
-    expect(await suggest()).toEqual([]);
+    expect(await suggest()).toBeNull();
   });
 });

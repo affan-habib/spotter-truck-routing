@@ -119,7 +119,7 @@ frontend/src/
     api/
       types.ts                wire contract (section 1)
       client.ts               planRoutes(): POST to the API, 60 s timeout, readable PlanError messages
-      places.ts               suggestPlaces(): names for a partly typed place, never an error
+      places.ts               suggestPlaces(): names for a partly typed place, or null on failure
       errors.ts               PlanError, which says whether sending the same trip again can help
     hooks/
       usePlanRoutes.ts        owns the in-flight request: abort, late-response guard, retry
@@ -168,7 +168,8 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 - The API address comes from `NEXT_PUBLIC_API_URL`, which is fixed at build time. The
   development server falls back to `http://localhost:8000/api`; a production build without it
   says that the site is not connected.
-- The place fields start empty and suggest names after three letters and a 250 ms pause.
+- The place fields start empty and suggest names after three letters and a 250 ms pause. The list
+  also says when it is searching, finds nothing or is not available.
 - The form checks each field before sending, with the API's limits: both places, two different
   places, a departure from an hour ago to seven days ahead, and a load of 1 to 80,000 lb. This
   also catches a tab left open for hours, whose departure time has passed.

@@ -38,7 +38,9 @@ Chosen option: "option 1".
   addresses in the United States.
 - **Without a key:** Open-Meteo's geocoding API, which knows US cities and ZIP codes.
 - **Browser:** a request goes out after a 250 ms pause in typing, and a newer one cancels it. The
-  field follows the WAI-ARIA combobox pattern. A failed request shows no suggestions and no error.
+  field follows the WAI-ARIA combobox pattern. The list says when
+  it is searching, when nothing matches and when suggestions are not available, and then offers to
+  use what was typed.
 - **Only the name is used.** The plan geocodes it as before, so a typed place and a picked one
   take the same path, and the planning contract does not change.
 
