@@ -36,21 +36,21 @@ export function TruckPanel({ plan, track, truck, zone }: Props) {
       </div>
 
       <div style={{ background: tint.background, color: tint.text }} className="rounded-xl p-4 md:max-xl:row-span-2 transition-colors duration-300 motion-reduce:transition-none">
-          <p className="text-2xl font-bold leading-tight tracking-tight">
-            {RISK_LABEL[level]}{level === "no_travel" ? "" : " risk"}
-          </p>
-          {reasons.length > 0 ? (
-            <ul className="mt-1 text-sm leading-snug">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-          ) : (
-            <p className="mt-1 text-sm leading-snug">Wind, rain and snow are all in the Low range.</p>
-          )}
-        </div>
+        <p className="text-2xl font-bold leading-tight tracking-tight">
+          {RISK_LABEL[level]}{level === "no_travel" ? "" : " risk"}
+        </p>
+        {reasons.length > 0 ? (
+          <ul className="mt-1 text-sm leading-snug">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+        ) : (
+          <p className="mt-1 text-sm leading-snug">Wind, rain and snow are all in the Low range.</p>
+        )}
+      </div>
 
-        <dl className="grid grid-cols-3 gap-2">
-          <Reading label="Wind" value={Math.round(weather.wind_mph).toString()} unit="mph" />
-          <Reading label="Rain" value={formatAmount(weather.rain_in_hr)} unit="in/hr" />
-          <Reading label="Snow" value={formatAmount(weather.snow_in_hr)} unit="in/hr" />
-        </dl>
+      <dl className="grid grid-cols-3 gap-2">
+        <Reading label="Wind" value={Math.round(weather.wind_mph).toString()} unit="mph" />
+        <Reading label="Rain" value={formatAmount(weather.rain_in_hr)} unit="in/hr" />
+        <Reading label="Snow" value={formatAmount(weather.snow_in_hr)} unit="in/hr" />
+      </dl>
 
       <div className="border-neutral-200 max-md:border-t max-md:pt-4 xl:border-t xl:pt-4">
         <h3 className="text-sm font-medium text-neutral-600">Ahead</h3>

@@ -3,7 +3,7 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { memo, useEffect, useId, useMemo, useState } from "react";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap, ZoomControl } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import type { Checkpoint, PlanResponse, RouteOption } from "../api/types";
 import { formatDuration, formatMiles } from "../lib/format";
 import { prefersReducedMotion } from "../lib/motion";
@@ -181,7 +181,13 @@ function fitRoutes(map: L.Map, plan: PlanResponse) {
 const RouteLayers = memo(function RouteLayers({ plan, selectedId, onSelect, timeZone }: {
   plan: PlanResponse; selectedId: string | null; onSelect: (id: string) => void; timeZone: string;
 }) {
-  const labels = useMemo(() => labelPoints(plan.routes), [plan]);
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const labels = useMemo(
+    () => labelPoints(plan.routes, selectedId, (point) => map.project(point, zoom)),
+    [map, plan, selectedId, zoom],
+  );
   // Layers are drawn in the order they are added. The key includes the selection, so a change
   // adds both affected routes again and the selected one, which is last, ends up on top.
   const ordered = [...plan.routes].sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId));
