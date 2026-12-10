@@ -113,6 +113,11 @@ class SuggestRequestSerializer(serializers.Serializer):
     )
 
 
+class LocateRequestSerializer(serializers.Serializer):
+    lat = serializers.FloatField(min_value=-90, max_value=90)
+    lng = serializers.FloatField(min_value=-180, max_value=180)
+
+
 def plan_to_json(plan: Plan) -> dict[str, Any]:
     ranks = {route_id: rank for rank, route_id in enumerate(plan.ranked_ids, start=1)}
     grid = plan.heatmap.grid

@@ -7,10 +7,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..providers.base import PlaceSuggester
+from ..providers.base import Geocoder, PlaceSuggester
 from ..providers.factory import Providers, build_providers
 from ..services.planner import Planner
-from .serializers import PlanRequestSerializer, SuggestRequestSerializer, plan_to_json
+from .serializers import (
+    LocateRequestSerializer,
+    PlanRequestSerializer,
+    SuggestRequestSerializer,
+    plan_to_json,
+)
 
 MIN_SUGGEST_LENGTH = 3
 
@@ -23,6 +28,10 @@ def get_providers() -> Providers:
 
 def get_suggester() -> PlaceSuggester:
     return get_providers().suggester
+
+
+def get_geocoder() -> Geocoder:
+    return get_providers().geocoder
 
 
 @cache
@@ -60,6 +69,21 @@ class SuggestPlacesView(APIView):
         # One or two letters match too much to be worth a provider request.
         names = get_suggester().suggest(query) if len(query) >= MIN_SUGGEST_LENGTH else []
         return Response({"suggestions": names})
+
+
+class LocatePlaceView(APIView):
+    """
+    `POST /api/places/locate/`: the name of the place at the driver's position. A POST, so that
+    the position is not in a URL, which servers and proxies log.
+    """
+
+    throttle_scope = "suggest"
+
+    def post(self, request: Request) -> Response:
+        serializer = LocateRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        point = (serializer.validated_data["lat"], serializer.validated_data["lng"])
+        return Response({"name": get_geocoder().name_at(point)})
 
 
 class HealthView(APIView):

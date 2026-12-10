@@ -18,6 +18,7 @@ from .base import (
     MAX_SUGGESTIONS,
     DataSource,
     NoRouteFound,
+    OutsideCoverage,
     PlaceNotFound,
     ProviderError,
     unique_names,
@@ -56,6 +57,22 @@ class TomTomGeocoder:
                 lng=float(first["position"]["lon"]),
             )
         except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
+
+    def name_at(self, point: LatLng) -> str:
+        response = self._service.get(
+            f"{self._base_url}/search/2/reverseGeocode/{point[0]:.5f},{point[1]:.5f}.json",
+            {"key": self._key},
+        )
+        if response.status_code != 200:
+            raise ProviderError(self._service.service, _describe(response))
+        body = self._service.json(response)
+        try:
+            addresses = [result["address"] for result in body.get("addresses") or []]
+            if not addresses or addresses[0].get("countryCode") != "US":
+                raise OutsideCoverage()
+            return str(addresses[0]["freeformAddress"])
+        except (KeyError, TypeError, AttributeError) as exc:
             raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
 
 

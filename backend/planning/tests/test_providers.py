@@ -7,7 +7,13 @@ import httpx
 import pytest
 from django.core.cache.backends.locmem import LocMemCache
 
-from planning.providers.base import NoRouteFound, PlaceNotFound, ProviderBusy, ProviderError
+from planning.providers.base import (
+    NoRouteFound,
+    OutsideCoverage,
+    PlaceNotFound,
+    ProviderBusy,
+    ProviderError,
+)
 from planning.providers.cached import CachedGeocoder, CachedRouter, CachedSuggester, CachedWeather
 from planning.providers.factory import build_providers
 from planning.providers.http import JsonService, Pacer, build_client
@@ -326,6 +332,27 @@ def test_nominatim_keeps_full_names_for_addresses():
     assert not place.name.endswith("United States")
 
 
+def test_nominatim_names_the_city_at_a_position():
+    result = {
+        "name": "Denver",
+        "addresstype": "city",
+        "display_name": "Denver, Colorado, United States",
+        "address": {"city": "Denver", "state": "Colorado", "country_code": "us"},
+    }
+    recorder = Recorder(httpx.Response(200, json=result))
+
+    assert NominatimGeocoder(service(recorder)).name_at((39.7392, -104.9903)) == "Denver, Colorado"
+    assert recorder.requests[0].url.path == "/reverse"
+
+
+@pytest.mark.parametrize(
+    "result", [{"address": {"country_code": "bd"}}, {"error": "Unable to geocode"}]
+)
+def test_nominatim_positions_outside_the_us_are_refused(result):
+    with pytest.raises(OutsideCoverage):
+        NominatimGeocoder(service(Recorder(httpx.Response(200, json=result)))).name_at((0.0, 0.0))
+
+
 def test_nominatim_unknown_places_are_not_found():
     with pytest.raises(PlaceNotFound) as error:
         NominatimGeocoder(service(Recorder(httpx.Response(200, json=[])))).geocode("Atlantis")
@@ -370,6 +397,27 @@ def test_tomtom_geocodes_within_the_us():
     assert request.url.raw_path.startswith(b"/search/2/geocode/Denver%2C%20CO.json")
     assert (request.url.params["countrySet"], request.url.params["key"]) == ("US", "test-key")
     assert (place.name, place.lat, place.lng) == ("Denver, CO", 39.74, -104.99)
+
+
+def test_tomtom_names_the_place_at_a_position():
+    address = {"countryCode": "US", "freeformAddress": "1437 Bannock Street, Denver, CO 80202"}
+    recorder = Recorder(httpx.Response(200, json={"addresses": [{"address": address}]}))
+
+    name = TomTomGeocoder(service(recorder), "test-key").name_at((39.739212, -104.990341))
+
+    assert name == "1437 Bannock Street, Denver, CO 80202"
+    assert recorder.requests[0].url.path == "/search/2/reverseGeocode/39.73921,-104.99034.json"
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [[{"address": {"countryCode": "BD", "freeformAddress": "Dhaka"}}], []],
+)
+def test_tomtom_positions_outside_the_us_are_refused(addresses):
+    recorder = Recorder(httpx.Response(200, json={"addresses": addresses}))
+
+    with pytest.raises(OutsideCoverage):
+        TomTomGeocoder(service(recorder), "test-key").name_at((23.8103, 90.4125))
 
 
 def test_tomtom_suggests_us_places_for_a_partly_typed_name():

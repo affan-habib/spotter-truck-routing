@@ -7,7 +7,13 @@ from django.core.cache import cache
 from rest_framework.throttling import ScopedRateThrottle
 
 from planning.api import views
-from planning.providers.base import NoRouteFound, PlaceNotFound, ProviderBusy, ProviderError
+from planning.providers.base import (
+    NoRouteFound,
+    OutsideCoverage,
+    PlaceNotFound,
+    ProviderBusy,
+    ProviderError,
+)
 from planning.services.planner import Planner
 from planning.tests.fakes import FakeGeocoder, FakeRouter, FakeWeather, line
 
@@ -286,6 +292,28 @@ def test_suggestions_have_their_own_throttle(client, monkeypatch):
     statuses = [suggest(client, monkeypatch, "dal")[0].status_code for _ in range(2)]
 
     assert statuses == [200, 429]
+
+
+class FakeLocator:
+    def name_at(self, point):
+        if point != (39.7, -105.0):
+            raise OutsideCoverage()
+        return "Denver, CO"
+
+
+def test_a_position_is_named(client, monkeypatch):
+    monkeypatch.setattr(views, "get_geocoder", FakeLocator)
+
+    def locate(body):
+        response = client.post("/api/places/locate/", body, content_type="application/json")
+        return response.status_code, response.json()
+
+    assert locate({"lat": 39.7, "lng": -105.0}) == (200, {"name": "Denver, CO"})
+    status, body = locate({"lat": 23.8, "lng": 90.4})
+    assert status == 422
+    assert "United States" in body["detail"]
+    assert locate({"lat": 91, "lng": 0})[0] == 400
+    assert locate({})[0] == 400
 
 
 def test_health(client):

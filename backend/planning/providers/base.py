@@ -40,6 +40,14 @@ class PlaceNotFound(PlanningError):
         self.query = query
 
 
+class OutsideCoverage(PlanningError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Trips can only start in the United States, and you seem to be somewhere else. "
+            "Type a US city, address or ZIP code."
+        )
+
+
 class NoRouteFound(PlanningError):
     def __init__(self, message: str = "No drivable route was found between these places.") -> None:
         super().__init__(message)
@@ -78,6 +86,13 @@ class Geocoder(Protocol):
     source: DataSource
 
     def geocode(self, query: str) -> Place: ...
+
+    def name_at(self, point: LatLng) -> str:
+        """
+        The name of the place at `point`, which `geocode` finds again. Raises `OutsideCoverage`
+        when it is not in the US.
+        """
+        ...
 
 
 class PlaceSuggester(Protocol):

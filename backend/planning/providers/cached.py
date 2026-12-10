@@ -46,6 +46,14 @@ class CachedGeocoder:
             self._cache.set(key, place, GEOCODE_TTL_SECONDS)
         return place
 
+    def name_at(self, point: LatLng) -> str:
+        key = cache_key("name-at", self.source.name, _coordinates(point))
+        name = self._cache.get(key)
+        if name is None:
+            name = self._inner.name_at(point)
+            self._cache.set(key, name, GEOCODE_TTL_SECONDS)
+        return name
+
 
 class CachedSuggester:
     def __init__(self, inner: PlaceSuggester, cache: BaseCache) -> None:
