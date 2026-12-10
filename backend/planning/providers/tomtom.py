@@ -14,7 +14,14 @@ import httpx
 
 from ..domain.geo import route_geometry
 from ..domain.models import LatLng, Place, RouteGeometry
-from .base import DataSource, NoRouteFound, PlaceNotFound, ProviderError
+from .base import (
+    MAX_SUGGESTIONS,
+    DataSource,
+    NoRouteFound,
+    PlaceNotFound,
+    ProviderError,
+    unique_names,
+)
 from .http import JsonService
 
 BASE_URL = "https://api.tomtom.com"
@@ -50,6 +57,44 @@ class TomTomGeocoder:
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
+
+
+# States and counties are too large to start or end a trip in.
+AREAS = {"Country", "CountrySubdivision", "CountrySecondarySubdivision"}
+
+
+class TomTomSuggester:
+    """Place names for a partly typed query, from TomTom's fuzzy search in predictive mode."""
+
+    def __init__(self, service: JsonService, api_key: str, base_url: str = BASE_URL) -> None:
+        self._service = service
+        self._key = api_key
+        self._base_url = base_url.rstrip("/")
+
+    def suggest(self, query: str) -> list[str]:
+        response = self._service.get(
+            f"{self._base_url}/search/2/search/{quote(query, safe='')}.json",
+            {
+                "key": self._key,
+                "countrySet": "US",
+                "typeahead": "true",
+                # Cities, ZIP codes, streets and addresses; no shops or other points of interest.
+                "idxSet": "Geo,PAD,Addr,Str",
+                "limit": 2 * MAX_SUGGESTIONS,  # some are dropped below
+            },
+        )
+        if response.status_code != 200:
+            raise ProviderError(self._service.service, _describe(response))
+        body = self._service.json(response)
+        try:
+            names = [
+                (result.get("address") or {}).get("freeformAddress")
+                for result in body.get("results") or []
+                if result.get("entityType") not in AREAS
+            ]
+        except (TypeError, AttributeError) as exc:
+            raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
+        return unique_names(names)
 
 
 class TomTomRouter:

@@ -7,7 +7,7 @@ so a provider can be replaced, wrapped in a cache or faked in tests.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
@@ -66,10 +66,24 @@ class ProviderBusy(ProviderError):
         self.message = f"{name} is busy or over its daily limit. Try again later."
 
 
+MAX_SUGGESTIONS = 5
+
+
+def unique_names(names: Iterable[str | None]) -> list[str]:
+    """The first `MAX_SUGGESTIONS` different names, in order, without empty ones."""
+    return list(dict.fromkeys(name for name in names if name))[:MAX_SUGGESTIONS]
+
+
 class Geocoder(Protocol):
     source: DataSource
 
     def geocode(self, query: str) -> Place: ...
+
+
+class PlaceSuggester(Protocol):
+    def suggest(self, query: str) -> list[str]:
+        """Names of places in the US that start with or match `query`, best first. May be empty."""
+        ...
 
 
 class Router(Protocol):

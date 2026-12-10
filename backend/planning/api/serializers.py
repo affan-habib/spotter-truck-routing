@@ -102,6 +102,17 @@ class PlanRequestSerializer(serializers.Serializer):
         )
 
 
+class SuggestRequestSerializer(serializers.Serializer):
+    q = serializers.CharField(
+        max_length=200,
+        error_messages={
+            "required": "Enter part of a place name.",
+            "blank": "Enter part of a place name.",
+            "max_length": "Use at most 200 characters.",
+        },
+    )
+
+
 def plan_to_json(plan: Plan) -> dict[str, Any]:
     ranks = {route_id: rank for rank, route_id in enumerate(plan.ranked_ids, start=1)}
     grid = plan.heatmap.grid

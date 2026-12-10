@@ -7,15 +7,27 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..providers.factory import build_providers
+from ..providers.base import PlaceSuggester
+from ..providers.factory import Providers, build_providers
 from ..services.planner import Planner
-from .serializers import PlanRequestSerializer, plan_to_json
+from .serializers import PlanRequestSerializer, SuggestRequestSerializer, plan_to_json
+
+MIN_SUGGEST_LENGTH = 3
+
+
+@cache
+def get_providers() -> Providers:
+    """One set per process, so the HTTP client, its connections and the pacers are shared."""
+    return build_providers()
+
+
+def get_suggester() -> PlaceSuggester:
+    return get_providers().suggester
 
 
 @cache
 def get_planner() -> Planner:
-    """One planner per process, so the HTTP client, its connections and the pacers are shared."""
-    providers = build_providers()
+    providers = get_providers()
     return Planner(
         providers.geocoder,
         providers.router,
@@ -34,6 +46,20 @@ class PlanRoutesView(APIView):
         serializer.is_valid(raise_exception=True)
         plan = get_planner().plan(serializer.plan_request())
         return Response(plan_to_json(plan))
+
+
+class SuggestPlacesView(APIView):
+    """`GET /api/places/suggest/?q=dal`: place names for a partly typed origin or destination."""
+
+    throttle_scope = "suggest"
+
+    def get(self, request: Request) -> Response:
+        serializer = SuggestRequestSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        query = serializer.validated_data["q"]
+        # One or two letters match too much to be worth a provider request.
+        names = get_suggester().suggest(query) if len(query) >= MIN_SUGGEST_LENGTH else []
+        return Response({"suggestions": names})
 
 
 class HealthView(APIView):

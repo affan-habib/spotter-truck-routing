@@ -8,13 +8,14 @@ import httpx
 from django.conf import settings
 from django.core.cache import caches
 
-from .base import Geocoder, Router, WeatherProvider
-from .cached import CachedGeocoder, CachedRouter, CachedWeather
+from .base import Geocoder, PlaceSuggester, Router, WeatherProvider
+from .cached import CachedGeocoder, CachedRouter, CachedSuggester, CachedWeather
 from .http import JsonService, build_client
 from .nominatim import NominatimGeocoder
 from .open_meteo import OpenMeteo
+from .open_meteo_places import OpenMeteoSuggester
 from .osrm import OsrmRouter
-from .tomtom import TomTomGeocoder, TomTomRouter
+from .tomtom import TomTomGeocoder, TomTomRouter, TomTomSuggester
 
 # The OSRM demo server and Nominatim ask for light use; Nominatim allows one request a second.
 FALLBACK_MIN_INTERVAL_SECONDS = 1.0
@@ -25,6 +26,7 @@ class Providers:
     geocoder: Geocoder
     router: Router
     weather: WeatherProvider
+    suggester: PlaceSuggester
 
 
 def build_providers(transport: httpx.BaseTransport | None = None) -> Providers:
@@ -34,14 +36,19 @@ def build_providers(transport: httpx.BaseTransport | None = None) -> Providers:
 
     geocoder: Geocoder
     router: Router
+    suggester: PlaceSuggester
     if settings.TOMTOM_API_KEY:
         tomtom = JsonService(client, "TomTom")
         geocoder = TomTomGeocoder(tomtom, settings.TOMTOM_API_KEY, settings.TOMTOM_BASE_URL)
+        suggester = TomTomSuggester(tomtom, settings.TOMTOM_API_KEY, settings.TOMTOM_BASE_URL)
         router = TomTomRouter(tomtom, settings.TOMTOM_API_KEY, settings.TOMTOM_BASE_URL)
     else:
         geocoder = NominatimGeocoder(
             JsonService(client, "Nominatim", min_interval=FALLBACK_MIN_INTERVAL_SECONDS),
             settings.NOMINATIM_BASE_URL,
+        )
+        suggester = OpenMeteoSuggester(
+            JsonService(client, "Open-Meteo"), settings.OPEN_METEO_GEOCODING_BASE_URL
         )
         router = OsrmRouter(
             JsonService(client, "the OSRM demo server", min_interval=FALLBACK_MIN_INTERVAL_SECONDS),
@@ -54,4 +61,5 @@ def build_providers(transport: httpx.BaseTransport | None = None) -> Providers:
         weather=CachedWeather(
             OpenMeteo(JsonService(client, "Open-Meteo"), settings.OPEN_METEO_BASE_URL), cache
         ),
+        suggester=CachedSuggester(suggester, cache),
     )

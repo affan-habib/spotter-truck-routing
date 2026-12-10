@@ -91,7 +91,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"plan": os.environ.get("PLAN_THROTTLE_RATE", "20/min")},
+    "DEFAULT_THROTTLE_RATES": {
+        "plan": os.environ.get("PLAN_THROTTLE_RATE", "20/min"),
+        "suggest": os.environ.get("SUGGEST_THROTTLE_RATE", "120/min"),
+    },
     # Number of proxies in front of the app, so throttling sees the client's address.
     "NUM_PROXIES": int(os.environ.get("TRUSTED_PROXY_COUNT", "0")),
     "EXCEPTION_HANDLER": "planning.api.exceptions.handle_exception",
@@ -107,6 +110,9 @@ TOMTOM_BASE_URL = os.environ.get("TOMTOM_BASE_URL") or "https://api.tomtom.com"
 OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL") or "https://router.project-osrm.org"
 NOMINATIM_BASE_URL = os.environ.get("NOMINATIM_BASE_URL") or "https://nominatim.openstreetmap.org"
 OPEN_METEO_BASE_URL = os.environ.get("OPEN_METEO_BASE_URL") or "https://api.open-meteo.com"
+OPEN_METEO_GEOCODING_BASE_URL = (
+    os.environ.get("OPEN_METEO_GEOCODING_BASE_URL") or "https://geocoding-api.open-meteo.com"
+)
 
 LOGGING = {
     "version": 1,

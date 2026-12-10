@@ -245,6 +245,48 @@ def test_plans_are_throttled_per_address(client, planner, monkeypatch):
     assert int(response["Retry-After"]) > 0
 
 
+class FakeSuggester:
+    def __init__(self, error=None):
+        self.queries = []
+        self.error = error
+
+    def suggest(self, query):
+        self.queries.append(query)
+        if self.error:
+            raise self.error
+        return ["Dallas, TX"]
+
+
+def suggest(client, monkeypatch, query, error=None):
+    suggester = FakeSuggester(error)
+    monkeypatch.setattr(views, "get_suggester", lambda: suggester)
+    return client.get("/api/places/suggest/", {"q": query}), suggester
+
+
+def test_places_are_suggested_from_three_letters(client, monkeypatch):
+    response, suggester = suggest(client, monkeypatch, " dal ")
+    assert (response.status_code, response.json()) == (200, {"suggestions": ["Dallas, TX"]})
+    assert suggester.queries == ["dal"]
+
+    response, suggester = suggest(client, monkeypatch, "da")
+    assert (response.status_code, response.json()) == (200, {"suggestions": []})
+    assert suggester.queries == []
+
+
+def test_unusable_suggestion_requests(client, monkeypatch):
+    assert suggest(client, monkeypatch, "")[0].status_code == 400
+    assert suggest(client, monkeypatch, "x" * 201)[0].status_code == 400
+    assert suggest(client, monkeypatch, "dal", ProviderBusy("TomTom"))[0].status_code == 503
+
+
+def test_suggestions_have_their_own_throttle(client, monkeypatch):
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "suggest", "1/min")
+
+    statuses = [suggest(client, monkeypatch, "dal")[0].status_code for _ in range(2)]
+
+    assert statuses == [200, 429]
+
+
 def test_health(client):
     response = client.get("/api/health/")
 

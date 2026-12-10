@@ -2,7 +2,7 @@
 Caching wrappers around the providers. They implement the same Protocols, so the planner does
 not know whether an answer came from the cache.
 
-- Geocodes are kept for 7 days: places do not move.
+- Geocodes and place suggestions are kept for 7 days: places do not move.
 - Routes are kept for 30 minutes, keyed by both ends, the via point, the departure hour and the
   gross weight.
 - Time zones are kept for 7 days, like geocodes.
@@ -19,7 +19,7 @@ from datetime import date, datetime
 from django.core.cache.backends.base import BaseCache
 
 from ..domain.models import HourlySeries, LatLng, Place, RouteGeometry
-from .base import Geocoder, Router, WeatherProvider
+from .base import Geocoder, PlaceSuggester, Router, WeatherProvider
 
 GEOCODE_TTL_SECONDS = 7 * 24 * 3600
 ROUTE_TTL_SECONDS = 30 * 60
@@ -45,6 +45,21 @@ class CachedGeocoder:
             place = self._inner.geocode(query)
             self._cache.set(key, place, GEOCODE_TTL_SECONDS)
         return place
+
+
+class CachedSuggester:
+    def __init__(self, inner: PlaceSuggester, cache: BaseCache) -> None:
+        self._inner = inner
+        self._cache = cache
+
+    def suggest(self, query: str) -> list[str]:
+        query = " ".join(query.casefold().split())
+        key = cache_key("suggest", type(self._inner).__name__, query)
+        names = self._cache.get(key)
+        if names is None:
+            names = self._inner.suggest(query)
+            self._cache.set(key, names, GEOCODE_TTL_SECONDS)
+        return names
 
 
 class CachedRouter:

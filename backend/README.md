@@ -44,7 +44,7 @@ The development fallback needs no keys, but it is for light development use only
 - **Nominatim:** read the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
   before using it. It allows at most one request per second per application, requires a
   User-Agent that identifies the application, expects results to be cached, forbids bulk
-  geocoding, and requires OpenStreetMap attribution. The API spaces Nominatim requests one
+  geocoding and autocomplete (so place suggestions come from Open-Meteo instead), and requires OpenStreetMap attribution. The API spaces Nominatim requests one
   second apart within a process, caches every result for seven days, sends `HTTP_USER_AGENT`,
   and lists OpenStreetMap as a data source in every plan. Run a single process while using
   the fallback, because the spacing is per process.
@@ -72,8 +72,9 @@ variables already set in the environment take precedence. See `.env.example` for
 | `HTTP_USER_AGENT` | `weather-aware-truck-routing/0.1` | Identifies the app to providers |
 | `REDIS_URL` | empty | Shared cache. Empty uses process memory. |
 | `PLAN_THROTTLE_RATE` | `20/min` | Plans allowed per client address |
+| `SUGGEST_THROTTLE_RATE` | `120/min` | Place suggestion requests allowed per client address |
 | `TRUSTED_PROXY_COUNT` | `0` | Proxies in front of the app, for client addresses |
-| `TOMTOM_BASE_URL`, `OSRM_BASE_URL`, `NOMINATIM_BASE_URL`, `OPEN_METEO_BASE_URL` | the public services | Provider base URLs; the end-to-end tests point them at a local stub |
+| `TOMTOM_BASE_URL`, `OSRM_BASE_URL`, `NOMINATIM_BASE_URL`, `OPEN_METEO_BASE_URL`, `OPEN_METEO_GEOCODING_BASE_URL` | the public services | Provider base URLs; the end-to-end tests point them at a local stub |
 
 ## Deploy
 

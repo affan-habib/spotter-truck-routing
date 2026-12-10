@@ -8,13 +8,19 @@ import pytest
 from django.core.cache.backends.locmem import LocMemCache
 
 from planning.providers.base import NoRouteFound, PlaceNotFound, ProviderBusy, ProviderError
-from planning.providers.cached import CachedGeocoder, CachedRouter, CachedWeather
+from planning.providers.cached import CachedGeocoder, CachedRouter, CachedSuggester, CachedWeather
 from planning.providers.factory import build_providers
 from planning.providers.http import JsonService, Pacer, build_client
 from planning.providers.nominatim import NominatimGeocoder
 from planning.providers.open_meteo import OpenMeteo
+from planning.providers.open_meteo_places import OpenMeteoSuggester
 from planning.providers.osrm import OsrmRouter
-from planning.providers.tomtom import KG_PER_LB, TomTomGeocoder, TomTomRouter
+from planning.providers.tomtom import (
+    KG_PER_LB,
+    TomTomGeocoder,
+    TomTomRouter,
+    TomTomSuggester,
+)
 from planning.tests.fakes import FakeGeocoder, FakeRouter, FakeWeather, line
 
 USER_AGENT = "weather-aware-truck-routing/test"
@@ -350,6 +356,53 @@ def test_tomtom_geocodes_within_the_us():
     assert (place.name, place.lat, place.lng) == ("Denver, CO", 39.74, -104.99)
 
 
+def test_tomtom_suggests_us_places_for_a_partly_typed_name():
+    def result(name, **extra):
+        return {"address": {"freeformAddress": name}} | extra
+
+    body = {
+        "results": [
+            result("Dallas, TX", entityType="Municipality"),
+            result("Dallas County, TX", entityType="CountrySecondarySubdivision"),
+            result("Dallas, TX"),
+            result("Dallas Parkway, Dallas, TX 75248"),
+            {"address": {}},
+        ]
+    }
+    recorder = Recorder(httpx.Response(200, json=body))
+
+    names = TomTomSuggester(service(recorder), "test-key").suggest("dal")
+
+    assert names == ["Dallas, TX", "Dallas Parkway, Dallas, TX 75248"]
+    request = recorder.requests[0]
+    assert request.url.raw_path.startswith(b"/search/2/search/dal.json")
+    params = request.url.params
+    assert (params["countrySet"], params["typeahead"], params["key"]) == ("US", "true", "test-key")
+
+
+def test_open_meteo_suggests_settlements_with_their_state():
+    body = {
+        "results": [
+            {"name": "Dallas", "admin1": "Texas", "feature_code": "PPLA2"},
+            {"name": "Dallas", "admin1": "Oregon", "feature_code": "PPLA2"},
+            {"name": "Dallas Love Field", "admin1": "Texas", "feature_code": "AIRP"},
+        ]
+    }
+    recorder = Recorder(httpx.Response(200, json=body))
+
+    names = OpenMeteoSuggester(service(recorder)).suggest("dal")
+
+    assert names == ["Dallas, Texas", "Dallas, Oregon"]
+    params = recorder.requests[0].url.params
+    assert (params["name"], params["countryCode"]) == ("dal", "US")
+
+
+def test_open_meteo_leaves_results_out_when_nothing_matches():
+    recorder = Recorder(httpx.Response(200, json={"generationtime_ms": 0.1}))
+
+    assert OpenMeteoSuggester(service(recorder)).suggest("zzzz") == []
+
+
 def test_tomtom_routes_a_truck_by_its_gross_weight_and_departure():
     points = [(40.0, -100.0), (40.0, -99.9), (40.0, -99.8)]
     progress = [
@@ -451,6 +504,14 @@ def test_geocodes_are_cached_regardless_of_case_and_spacing(cache):
     assert inner.queries == ["Denver, CO"]
 
 
+def test_suggestions_are_cached_also_when_there_are_none(cache):
+    recorder = Recorder(httpx.Response(200, json={}))
+    suggester = CachedSuggester(OpenMeteoSuggester(service(recorder)), cache)
+
+    assert suggester.suggest("Zzzz  Z") == suggester.suggest("zzzz z") == []
+    assert len(recorder.requests) == 1
+
+
 def test_only_uncached_forecast_locations_are_fetched(cache):
     inner = FakeWeather()
     weather = CachedWeather(inner, cache)
@@ -487,10 +548,18 @@ def test_routes_are_cached_per_departure_hour(cache):
             "test-key",
             [
                 "http://stub.test/tomtom/search/2/geocode/",
+                "http://stub.test/tomtom/search/2/search/",
                 "http://stub.test/tomtom/routing/1/calculateRoute/",
             ],
         ),
-        ("", ["http://stub.test/nominatim/search?", "http://stub.test/osrm/route/v1/driving/"]),
+        (
+            "",
+            [
+                "http://stub.test/nominatim/search?",
+                "http://stub.test/open-meteo-places/v1/search?",
+                "http://stub.test/osrm/route/v1/driving/",
+            ],
+        ),
     ],
 )
 def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
@@ -499,6 +568,7 @@ def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
     settings.NOMINATIM_BASE_URL = "http://stub.test/nominatim"
     settings.OSRM_BASE_URL = "http://stub.test/osrm/"
     settings.OPEN_METEO_BASE_URL = "http://stub.test/open-meteo"
+    settings.OPEN_METEO_GEOCODING_BASE_URL = "http://stub.test/open-meteo-places"
     urls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -508,6 +578,8 @@ def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
     providers = build_providers(httpx.MockTransport(handler))
     with pytest.raises(ProviderError):
         providers.geocoder.geocode("Base URL test, ZZ")
+    with pytest.raises(ProviderError):
+        providers.suggester.suggest("Base URL test")
     with pytest.raises(ProviderError):
         providers.router.routes((10.0, 20.0), (10.5, 20.5), departure=DEPARTURE, gross_weight_lb=1)
     with pytest.raises(ProviderError):
