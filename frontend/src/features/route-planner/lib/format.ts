@@ -1,22 +1,18 @@
+/** "17 h 37 m", or "54 min" below an hour, where a lone "m" could be read as miles. */
 export function formatDuration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return h > 0 ? `${h} h ${m.toString().padStart(2, "0")} m` : `${m} m`;
+  const total = Math.round(minutes); // first, so 119.7 minutes is 2 h 00 m and not 1 h 60 m
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h > 0 ? `${h} h ${m.toString().padStart(2, "0")} m` : `${m} min`;
 }
 
 export function formatMiles(miles: number): string {
   return `${Math.round(miles).toLocaleString("en-US")} mi`;
 }
 
-const etaFormatter = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** ETA in the viewer's local time zone, e.g. "Thu 3:40 PM". */
-export function formatEta(iso: string): string {
-  return etaFormatter.format(new Date(iso));
+/** "1 mi", "195 mi", or one decimal below a mile so a short stretch never reads as 0. */
+export function formatStretch(miles: number): string {
+  return miles < 1 ? `${miles.toFixed(1)} mi` : formatMiles(miles);
 }
 
 /** Value for <input type="datetime-local"> at the next whole hour, in local time. */

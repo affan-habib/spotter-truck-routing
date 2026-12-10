@@ -102,6 +102,8 @@ export interface PlanResponse {
   origin: Place;
   destination: Place;
   departure_time: string;
+  /** IANA zone of the origin, such as "America/Denver"; null or missing when it is not known. */
+  time_zone?: string | null;
   load_weight_lb: number;
   sample_interval_miles: SampleInterval;
   routes: RouteOption[];
