@@ -14,12 +14,3 @@ export function formatMiles(miles: number): string {
 export function formatStretch(miles: number): string {
   return miles < 1 ? `${miles.toFixed(1)} mi` : formatMiles(miles);
 }
-
-/** Value for <input type="datetime-local"> at the next whole hour, in local time. */
-export function nextHourLocalInput(now = new Date()): string {
-  const d = new Date(now);
-  d.setMinutes(0, 0, 0);
-  d.setHours(d.getHours() + 1);
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
-}

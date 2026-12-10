@@ -6,9 +6,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("checks the form and focuses the first problem", async ({ page }) => {
+  await page.clock.install();
   const origin = page.getByLabel("Origin");
   const load = page.getByLabel("Load weight (lb)");
-  const departure = page.getByLabel("Departure");
+  const departure = page.getByLabel("Departure time");
 
   await origin.fill("");
   await load.fill("90000");
@@ -21,11 +22,8 @@ test("checks the form and focuses the first problem", async ({ page }) => {
   await origin.fill("Denver, CO");
   await page.getByLabel("Destination").fill("Chicago, IL");
   await load.fill("36000");
-  const threeHoursAgo = await page.evaluate(() => {
-    const local = new Date(Date.now() - 3 * 3_600_000 - new Date().getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
-  });
-  await departure.fill(threeHoursAgo);
+  await page.getByText("Schedule").click();
+  await page.clock.fastForward("04:00:00");
   await page.getByRole("button", { name: "Plan routes" }).click();
   await expect(departure).toBeFocused();
   await expect(departure).toHaveAccessibleDescription("Choose a departure time no more than an hour in the past.");

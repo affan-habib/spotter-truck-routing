@@ -131,6 +131,8 @@ frontend/src/
       TripSummary.tsx         the planned trip in short, with "Edit trip"
       PlannerForm.tsx         trip form; shows each field's error and focuses the first one
       PlaceField.tsx          place input with suggestions (combobox)
+      DepartureField.tsx      leave now, or a scheduled day and time
+      SegmentedControl.tsx    a row of choices with one selected (radio group)
       PlanNotes.tsx           the API's notices and the data-source credits
       RouteList.tsx           ranked route cards (radio group)
       CheckpointList.tsx      every checkpoint as text, in step with the truck
@@ -156,6 +158,7 @@ frontend/src/
       heatmapImage.ts         heatmap levels to RGBA pixels
       shortcuts.ts            shortcut list and the typing-target filter
       tripForm.ts             trip validation with the API's limits
+      departure.ts            the days and quarter hours a trip can leave at
       radioGroup.ts           arrow-key handling for radio groups
       format.ts, motion.ts    formatting; reduced-motion helpers
 ```
@@ -171,7 +174,8 @@ Unit tests (`*.test.ts`) sit beside the code they test.
   also says when it is searching, finds nothing or is not available.
 - The form checks each field before sending, with the API's limits: both places, two different
   places, a departure from an hour ago to seven days ahead, and a load of 1 to 80,000 lb. This
-  also catches a tab left open for hours, whose departure time has passed.
+  also catches a tab left open for hours, whose scheduled departure has passed. "Leave now" is
+  the time at which the trip is submitted.
 - After 8 seconds of waiting, the page says that it is still working and why it can take long. A
   plan that takes over 60 seconds is abandoned with a message. Cancelling a plan by
   submitting a new one shows no error.

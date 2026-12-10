@@ -76,15 +76,26 @@ test("shows times in the origin's time zone", async ({ browser }) => {
   const context = await browser.newContext({ timezoneId: "Asia/Karachi", viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   await page.goto("/");
-  const typed = await page.getByLabel("Departure").inputValue();
+  await page.getByText("Schedule").click();
+  await page.getByLabel("Departure day").selectOption({ label: "Tomorrow" });
+  await page.getByLabel("Departure time").selectOption({ label: "6:15 AM" });
+  const chosen = Number(await page.getByLabel("Departure time").inputValue());
   await planDefaultTrip(page);
 
-  const expected = new Date(`${typed}:00+05:00`).toLocaleString("en-US", {
+  const expected = new Date(chosen).toLocaleString("en-US", {
     timeZone: "America/Denver", weekday: "short", hour: "numeric", minute: "2-digit",
   }).replace(/\s/g, " ");
   await expect(page.getByRole("list", { name: "Trip details" })).toContainText(`Leave ${expected}`);
   await expect(page.getByText("Times in Mountain Time (origin)").filter({ visible: true })).toBeVisible();
   await context.close();
+});
+
+test("leaves now unless a time is scheduled", async ({ page }) => {
+  await expect(page.getByRole("radio", { name: "Leave now" })).toBeChecked();
+  const sent = page.waitForRequest((request) => request.url().endsWith("/routes/plan/") && request.method() === "POST");
+  await planDefaultTrip(page);
+  const departure = Date.parse((await sent).postDataJSON().departure_time);
+  expect(Math.abs(Date.now() - departure)).toBeLessThan(60_000);
 });
 
 test("plays with reduced motion in whole hours", async ({ page }) => {
