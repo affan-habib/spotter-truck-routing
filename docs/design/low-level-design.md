@@ -113,8 +113,12 @@ frontend/src/
   app/
     page.tsx                  renders <RoutePlanner/>
     error.tsx                 fallback for unexpected rendering errors, with "Try again"
-    layout.tsx                metadata and the Inter web font
+    layout.tsx                metadata, link preview and the Inter web font
+    opengraph-image.tsx       the picture in link previews, drawn at build time
+    robots.ts, sitemap.ts     for search engines
+    icon.svg, favicon.ico, apple-icon.png
     globals.css               Tailwind, focus ring, map markers, trip slider, reduced motion
+  lib/site.ts                 the site's name, description and public address
   features/route-planner/
     api/
       types.ts                wire contract (section 1)
