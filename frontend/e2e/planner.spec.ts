@@ -13,9 +13,9 @@ test("recommends the route that avoids the storm and credits the data sources", 
 
   const cards = routeCards(page);
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(0)).toHaveAccessibleName(/^Route B, recommended\. .*highest risk Low\./);
-  await expect(cards.nth(2)).toHaveAccessibleName(/^Route A\. .*highest risk High\./);
-  await expect(page.getByText("Route B is recommended: shortest travel time (compared with Route C).")).toBeVisible();
+  await expect(cards.nth(0)).toHaveAccessibleName(/^Route B, recommended\. .*Highest risk Low,/);
+  await expect(cards.nth(2)).toHaveAccessibleName(/^Route A\. .* mi of High risk from mile \d+\. Highest risk High,/);
+  await expect(page.getByText(/^Route B avoids \d+ mi of High risk on Route A\. It takes \d+ min longer\.$/).filter({ visible: true })).toBeVisible();
 
   await expect(page.locator("canvas.leaflet-image-layer")).toBeVisible();
   for (const source of ["TomTom Routing API (truck)", "TomTom Search API", "Open-Meteo (CC BY 4.0)"]) {
@@ -41,6 +41,63 @@ test("selects routes with the mouse, the arrow keys and the number keys", async 
   await expect(cards.nth(0)).toHaveAttribute("aria-checked", "true");
 });
 
+test("names every route on the map, and a name selects its route", async ({ page }) => {
+  await planDefaultTrip(page);
+  const labels = page.locator(".route-label");
+  await expect(labels).toHaveCount(3);
+  await expect(page.locator(".route-label-selected")).toHaveText(/^B/);
+
+  await labels.filter({ hasText: /^C/ }).click();
+  await expect(page.locator(".route-label-selected")).toHaveText(/^C/);
+  await expect(routeCards(page).filter({ hasText: "Route C" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("drives the truck along the selected route into the storm", async ({ page }) => {
+  await planDefaultTrip(page);
+  const panel = page.getByRole("region", { name: "At the truck" });
+  const slider = page.getByRole("slider", { name: "Forecast hour" });
+  await expect(panel).toContainText("Mile 0 of");
+  await expect(panel).toContainText("Low risk all the way to the destination.");
+
+  // Route A, the fastest, runs through the storm.
+  await page.keyboard.press("3");
+  await expect(panel).toContainText(/High risk in \d+ mi, about .* from now \(Wind 28 mph, Snow 1\.2 in\/hr\)\./);
+  const start = await page.locator(".truck-badge").boundingBox();
+  await slider.fill("8");
+  await expect(panel).toContainText("Snow 1.2 in/hr: High");
+  await expect(panel).toContainText(/High risk for another \d+ mi/);
+  await expect.poll(async () => (await page.locator(".truck-badge").boundingBox())!.x).toBeGreaterThan(start!.x + 50);
+
+  await slider.fill("48");
+  await expect(panel).toContainText("Arrived in Chicago, IL");
+});
+
+test("shows times in the origin's time zone", async ({ browser }) => {
+  // The stub puts every origin in Mountain Time; this viewer is in Karachi.
+  const context = await browser.newContext({ timezoneId: "Asia/Karachi", viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByLabel("Departure")).toHaveAccessibleDescription("Your local time (GMT+5)");
+  const typed = await page.getByLabel("Departure").inputValue();
+  await planDefaultTrip(page);
+
+  const expected = new Date(`${typed}:00+05:00`).toLocaleString("en-US", {
+    timeZone: "America/Denver", weekday: "short", hour: "numeric", minute: "2-digit",
+  }).replace(/\s/g, " ");
+  await expect(page.getByRole("list", { name: "Trip details" })).toContainText(`Leave ${expected}`);
+  await expect(page.getByText("Times in Mountain Time (origin)").filter({ visible: true })).toBeVisible();
+  await context.close();
+});
+
+test("plays with reduced motion in whole hours", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await planDefaultTrip(page);
+  const slider = page.getByRole("slider", { name: "Forecast hour" });
+  await page.getByRole("button", { name: "Play trip" }).click();
+  await expect(slider).toHaveValue("1");
+  await expect(slider).toHaveValue("2");
+});
+
 test("steps through and plays the forecast hours", async ({ page }) => {
   await planDefaultTrip(page);
   const slider = page.getByRole("slider", { name: "Forecast hour" });
@@ -57,15 +114,23 @@ test("steps through and plays the forecast hours", async ({ page }) => {
   await expect(slider).toHaveAttribute("aria-valuetext", /^40 hours after departure, /);
   await expect.poll(() => heatmapSignature(page)).not.toBe(atDeparture);
 
-  await page.getByRole("button", { name: "Play forecast animation" }).click();
-  await expect(page.getByRole("button", { name: "Pause forecast animation" })).toBeVisible();
-  await expect.poll(() => slider.inputValue()).not.toBe("40");
+  // The truck arrived long before hour 40, so Play starts the trip over, and stops on arrival.
+  await page.getByRole("button", { name: "Play trip" }).click();
+  await expect(page.getByRole("button", { name: "Pause trip" })).toBeVisible();
+  await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(10);
   await page.keyboard.press("p");
-  await expect(page.getByRole("button", { name: "Play forecast animation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play trip" })).toBeVisible();
+  await slider.fill("17");
+  await page.getByRole("button", { name: "Play trip" }).click();
+  await expect(page.getByRole("region", { name: "At the truck" })).toContainText("Arrived in Chicago, IL");
+  await expect(page.getByRole("button", { name: "Play trip" })).toBeVisible();
 
   await page.keyboard.press("h");
   await expect(page.getByRole("checkbox", { name: "Weather heatmap" })).not.toBeChecked();
   await expect(page.locator("canvas.leaflet-image-layer")).toHaveCount(0);
+  // The slider still moves the truck.
+  await page.keyboard.press("[");
+  await expect(page.getByRole("region", { name: "At the truck" })).not.toContainText("Arrived");
 });
 
 test("shows a checkpoint on the map", async ({ page }) => {

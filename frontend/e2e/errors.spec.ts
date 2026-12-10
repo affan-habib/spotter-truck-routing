@@ -44,12 +44,16 @@ test("recovers from a provider failure with Try again", async ({ page, request }
   await expect(alert).toBeHidden();
 });
 
-test("explains an unknown place, offers no retry and keeps the last plan", async ({ page }) => {
+test("explains an unknown place, offers no retry and clears the last plan", async ({ page }) => {
   await planDefaultTrip(page);
 
   await planTrip(page, { origin: "Atlantis, ZZ" });
   const alert = page.getByRole("alert").filter({ hasText: "We couldn't find “Atlantis, ZZ”." });
   await expect(alert).toBeVisible();
   await expect(alert.getByRole("button", { name: "Try again" })).toHaveCount(0);
-  await expect(routeCards(page)).toHaveCount(3);
+
+  // Old routes must not look like the answer to the trip that failed.
+  await expect(routeCards(page)).toHaveCount(0);
+  await expect(page.locator(".truck-marker")).toHaveCount(0);
+  await expect(page.getByLabel("Origin")).toHaveValue("Atlantis, ZZ");
 });

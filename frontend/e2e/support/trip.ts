@@ -3,6 +3,9 @@ import { STUB_URL } from "./servers";
 
 /** Fills in the trip (Denver to Chicago unless given) and submits it. */
 export async function planTrip(page: Page, trip: { origin?: string; destination?: string } = {}) {
+  // Once there is a plan, the form is folded into the trip summary.
+  const edit = page.getByRole("button", { name: "Edit trip" });
+  if (await edit.isVisible()) await edit.click();
   await page.getByLabel("Origin").fill(trip.origin ?? "Denver, CO");
   await page.getByLabel("Destination").fill(trip.destination ?? "Chicago, IL");
   await page.getByRole("button", { name: "Plan routes" }).click();
@@ -33,5 +36,5 @@ export function freshZip() {
 
 /** The ranked route cards in the trip panel. */
 export function routeCards(page: Page) {
-  return page.getByRole("radiogroup", { name: "Route options" }).getByRole("radio");
+  return page.getByRole("radiogroup", { name: "Choose a route" }).getByRole("radio");
 }

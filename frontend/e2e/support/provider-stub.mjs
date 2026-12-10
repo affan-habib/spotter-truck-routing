@@ -116,6 +116,8 @@ function calculateRoute(locations, maxAlternatives) {
 }
 
 function forecast(params) {
+  // The API asks for the origin's time zone with timezone=auto and no hourly variables.
+  if (params.get("timezone") === "auto") return { timezone: "America/Denver", utc_offset_seconds: -25200 };
   const lats = params.get("latitude").split(",").map(Number);
   const lngs = params.get("longitude").split(",").map(Number);
   const start = Date.parse(`${params.get("start_date")}T00:00:00Z`) / 1000;
