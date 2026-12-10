@@ -90,7 +90,7 @@ export function TruckMarker({ truck, follow }: { truck: TruckOnMap; follow: bool
   return null;
 }
 
-/** A circle for the origin and a square for the destination, as in the trip summary. */
+/** A circle for the origin and a square for the destination. */
 export function EndpointMarker({ kind, place }: { kind: "origin" | "destination"; place: Place }) {
   const icon = useMemo(() => htmlIcon(document.createElement("span"), `endpoint endpoint-${kind}`), [kind]);
   return (

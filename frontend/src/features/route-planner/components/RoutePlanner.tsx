@@ -125,11 +125,6 @@ export function RoutePlanner() {
               </p>
             )}
             {error && <PlanAlert error={error} onRetry={handleRetry} />}
-            {!plan && !pending && !error && (
-              <p className="mx-auto w-full max-w-xl text-sm leading-normal text-neutral-600 lg:max-w-none">
-                You get up to three routes, rated for the weather at the hour you reach each point.
-              </p>
-            )}
           </section>
 
           {plan && selectedId && zone ? (
