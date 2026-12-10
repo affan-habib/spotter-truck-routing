@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PlanRequest, PlanResponse } from "../api/types";
+import type { Checkpoint, LatLng, PlanRequest, PlanResponse } from "../api/types";
 import { useKeyboardShortcuts, useShortcutsEnabled, type ShortcutHandlers } from "../hooks/useKeyboardShortcuts";
 import { usePlanRoutes, type PlanFailure } from "../hooks/usePlanRoutes";
 import { useTripPlayback } from "../hooks/useTripPlayback";
@@ -11,6 +11,7 @@ import { scrollBehavior } from "../lib/motion";
 import { buildTrack, heatmapFrame, truckAt } from "../lib/playback";
 import { explainRecommendation } from "../lib/recommendation";
 import { tripZone } from "../lib/tripTime";
+import { CheckpointList } from "./CheckpointList";
 import { DataSources, PlanNotices } from "./PlanNotes";
 import { PlannerForm, PlannerFormSkeleton } from "./PlannerForm";
 import { PlaybackBar } from "./PlaybackBar";
@@ -29,7 +30,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 
 const MAP_ID = "route-map"; // set on the Leaflet container by RouteMap
 
-type ViewRequestInput = { kind: "fit-routes" } | { kind: "checkpoint"; routeId: string; index: number };
+type ViewRequestInput = { kind: "fit-routes" } | { kind: "show-point"; point: LatLng };
 
 /** Focuses (and on small screens scrolls to) the map. */
 function goToMap({ focus }: { focus: boolean }) {
@@ -93,9 +94,22 @@ export function RoutePlanner() {
   const tripPanelRef = useRef<HTMLDivElement | null>(null);
   const tripHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const originInput = useRef<HTMLInputElement | null>(null);
+  const destinationInput = useRef<HTMLInputElement | null>(null);
   const setOriginInput = useCallback((el: HTMLInputElement | null) => {
     originInput.current = el;
   }, []);
+  const setDestinationInput = useCallback((el: HTMLInputElement | null) => {
+    destinationInput.current = el;
+  }, []);
+  const editPlace = (place: "origin" | "destination") => {
+    setEditing(true);
+    // The form may only become visible with the next render.
+    requestAnimationFrame(() => {
+      const input = (place === "origin" ? originInput : destinationInput).current;
+      input?.focus();
+      input?.select();
+    });
+  };
 
   const handleSubmit = useCallback((req: PlanRequest) => {
     seek(0);
@@ -117,10 +131,13 @@ export function RoutePlanner() {
     }
   }, [plan]);
 
-  const showCheckpoint = useCallback((routeId: string, index: number) => {
-    requestView({ kind: "checkpoint", routeId, index });
-    goToMap({ focus: isCompactLayout() });
-  }, [requestView]);
+  /** Moves the truck, and with it everything on screen, to a checkpoint. */
+  const goToCheckpoint = useCallback((cp: Checkpoint) => {
+    if (!plan) return;
+    seek((Date.parse(cp.eta) - Date.parse(plan.departure_time)) / 3_600_000);
+    requestView({ kind: "show-point", point: [cp.lat, cp.lng] });
+    if (isCompactLayout()) goToMap({ focus: false });
+  }, [plan, seek, requestView]);
 
   // ---------- keyboard shortcuts ----------
 
@@ -133,14 +150,7 @@ export function RoutePlanner() {
   };
   const shortcuts: ShortcutHandlers = {
     "?": () => setHelpOpen(true),
-    "/": () => {
-      setEditing(true);
-      // The form may only become visible with the next render.
-      requestAnimationFrame(() => {
-        originInput.current?.focus();
-        originInput.current?.select();
-      });
-    },
+    "/": () => editPlace("origin"),
     "1": () => selectRank(0),
     "2": () => selectRank(1),
     "3": () => selectRank(2),
@@ -197,18 +207,19 @@ export function RoutePlanner() {
         </div>
       </header>
 
-      {/* One set of components for every screen size (ADR-0010). Large screens show up to three
+      {/* One set of components for every screen size (ADR-0010). Large screens show three
           columns that scroll on their own. Small screens stack everything in one scrolling page:
           `contents` dissolves the left column, so the map and the truck can sit between the trip
           and the route cards. */}
-      <main className={`relative flex flex-1 flex-col lg:grid lg:min-h-0 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto]
-        ${plan ? "xl:grid-cols-[360px_minmax(0,1fr)_320px]" : ""}`}>
-        <div className="contents lg:relative lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-neutral-200">
+      <main className={`relative flex flex-1 flex-col lg:grid lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]
+        ${plan ? "lg:grid-cols-[300px_minmax(0,1fr)_280px] xl:grid-cols-[360px_minmax(0,1fr)_320px]" : "lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]"}`}>
+        <div className="contents lg:relative lg:col-start-1 lg:row-start-1 lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-neutral-200">
           <section id="trip-planner" aria-label="Trip planner" ref={tripPanelRef}
             className="relative order-1 flex flex-col gap-4 border-neutral-200 p-4 lg:border-b lg:p-5">
             {plan && zone && (
               <div className={dimmed}>
-                <TripSummary plan={plan} zone={zone} editing={editing} onEditingChange={setEditing} headingRef={tripHeadingRef} />
+                <TripSummary plan={plan} zone={zone} editing={editing} onEditingChange={setEditing} onEditPlace={editPlace}
+                  headingRef={tripHeadingRef} />
                 <p className="mt-2 text-xs text-neutral-600 md:hidden">
                   Times in {zone.label} ({zone.isOrigin ? "origin" : "your time zone"})
                 </p>
@@ -216,7 +227,7 @@ export function RoutePlanner() {
             )}
             <div id="trip-form" ref={formRef} hidden={!formOpen} className="mx-auto w-full max-w-xl lg:max-w-none">
               <Suspense fallback={<PlannerFormSkeleton />}>
-                <PlannerForm pending={pending} onSubmit={handleSubmit} originRef={setOriginInput} />
+                <PlannerForm pending={pending} onSubmit={handleSubmit} originRef={setOriginInput} destinationRef={setDestinationInput} />
               </Suspense>
             </div>
             {error && <PlanAlert error={error} onRetry={handleRetry} />}
@@ -230,7 +241,7 @@ export function RoutePlanner() {
           {plan && selectedId && zone ? (
             <div className={`relative order-5 space-y-4 p-4 lg:p-5 ${dimmed}`}>
               <RouteList tracks={tracks} recommendedId={plan.recommended_route_id} recommendationReason={reason}
-                selectedId={selectedId} timeZone={zone.id} onSelect={select} onShowCheckpoint={showCheckpoint} />
+                selectedId={selectedId} timeZone={zone.id} onSelect={select} />
               <DataSources sources={plan.data_sources} />
             </div>
           ) : (
@@ -293,9 +304,10 @@ export function RoutePlanner() {
         </section>
 
         {plan && track && truck && zone && (
-          <div className={`relative order-4 border-y border-neutral-200 bg-white lg:col-start-2 lg:row-start-2
-            lg:border-b-0 xl:col-start-3 xl:row-span-2 xl:row-start-1 xl:overflow-y-auto xl:border-l xl:border-t-0 ${dimmed}`}>
+          <div className={`relative order-4 border-y border-neutral-200 bg-white lg:col-start-3 lg:row-start-1 lg:flex
+            lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:border-y-0 lg:border-l ${dimmed}`}>
             <TruckPanel plan={plan} track={track} truck={truck} zone={zone} />
+            <CheckpointList route={track.route} currentIndex={truck.checkpoint.index} timeZone={zone.id} onGoTo={goToCheckpoint} />
           </div>
         )}
       </main>

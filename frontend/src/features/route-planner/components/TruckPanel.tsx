@@ -22,7 +22,7 @@ export function TruckPanel({ plan, track, truck, zone }: Props) {
   const arrival = formatTripTime(track.departureMs + track.arrivalHour * 3_600_000, zone.id);
 
   return (
-    <section aria-labelledby="truck-heading" className="grid gap-x-5 gap-y-4 p-4 md:max-xl:grid-cols-[1.1fr_1fr_1.1fr] xl:p-5">
+    <section aria-labelledby="truck-heading" className="grid gap-x-5 gap-y-4 p-4 md:max-lg:grid-cols-[1.1fr_1fr_1.1fr] lg:shrink-0 xl:p-5">
       <div>
         <h2 id="truck-heading" className="text-sm font-medium text-neutral-600">At the truck</h2>
         <p className="mt-0.5 text-xl font-bold tracking-tight text-ink tabular-nums">
@@ -35,7 +35,7 @@ export function TruckPanel({ plan, track, truck, zone }: Props) {
         </p>
       </div>
 
-      <div style={{ background: tint.background, color: tint.text }} className="rounded-xl p-4 md:max-xl:row-span-2 transition-colors duration-300 motion-reduce:transition-none">
+      <div style={{ background: tint.background, color: tint.text }} className="rounded-xl p-4 md:max-lg:row-span-2 transition-colors duration-300 motion-reduce:transition-none">
         <p className="text-2xl font-bold leading-tight tracking-tight">
           {RISK_LABEL[level]}{level === "no_travel" ? "" : " risk"}
         </p>
@@ -52,14 +52,14 @@ export function TruckPanel({ plan, track, truck, zone }: Props) {
         <Reading label="Snow" value={formatAmount(weather.snow_in_hr)} unit="in/hr" />
       </dl>
 
-      <div className="border-neutral-200 max-md:border-t max-md:pt-4 xl:border-t xl:pt-4">
+      <div className="border-neutral-200 max-md:border-t max-md:pt-4 lg:border-t lg:pt-4">
         <h3 className="text-sm font-medium text-neutral-600">Ahead</h3>
         <p className="mt-0.5 text-base font-semibold leading-snug text-ink tabular-nums">
           {describeOutlook(outlookFrom(track, truck))}
         </p>
       </div>
 
-      <p className="text-xs leading-relaxed text-neutral-600 md:max-xl:col-start-3">
+      <p className="text-xs leading-relaxed text-neutral-600 md:max-lg:col-start-3">
         {weather.summary}{weather.temperature_f === null ? "" : `, ${Math.round(weather.temperature_f)}°F`}.
         Forecast for the checkpoint at mile {Math.round(readingMile).toLocaleString("en-US")}, at the hour the truck gets there.
       </p>

@@ -1,16 +1,18 @@
 "use client";
 
-import { use, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { use, useId, useRef, useState, type FormEvent } from "react";
 import { browser } from "react-dom";
 import { SAMPLE_INTERVALS, type PlanRequest, type SampleInterval } from "../api/types";
 import { nextHourLocalInput } from "../lib/format";
 import { MAX_LOAD_LB, validateTrip, type TripErrors, type TripField } from "../lib/tripForm";
+import { PlaceField } from "./PlaceField";
 
 interface Props {
   pending: boolean;
   onSubmit: (req: PlanRequest) => void;
-  /** Receives the origin input so the page can focus it (the "/" shortcut). */
+  /** Receive the place inputs, so the page can focus them from the trip summary and the "/" shortcut. */
   originRef?: (el: HTMLInputElement | null) => void;
+  destinationRef?: (el: HTMLInputElement | null) => void;
 }
 
 /** "GMT+5" or "MST": the zone the departure field is read in. */
@@ -22,15 +24,15 @@ function viewerZoneName(): string {
 // 16px text on small screens stops iOS Safari from zooming into a focused field.
 const inputClass =
   "mt-1 block min-h-12 w-full rounded-lg border-2 border-transparent bg-neutral-100 px-3 text-base font-normal text-ink " +
-  "lg:min-h-11 lg:text-sm focus:border-ink focus:bg-white focus:outline-none aria-[invalid=true]:border-red-600";
+  "placeholder:text-neutral-500 lg:min-h-11 lg:text-sm focus:border-ink focus:bg-white focus:outline-none aria-[invalid=true]:border-red-600";
 
-export function PlannerForm({ pending, onSubmit, originRef }: Props) {
+export function PlannerForm({ pending, onSubmit, originRef, destinationRef }: Props) {
   // The default departure is "next hour in the viewer's time zone", which only the browser knows.
   use(browser("The default departure time uses the viewer's local clock."));
 
   const id = useId();
-  const [origin, setOrigin] = useState("Denver, CO");
-  const [destination, setDestination] = useState("Chicago, IL");
+  const [origin, setOrigin] = useState("");
+  const [destination, setDestination] = useState("");
   const [departure, setDeparture] = useState(() => nextHourLocalInput());
   const [load, setLoad] = useState("36000");
   const [interval, setSampleInterval] = useState<SampleInterval>(25);
@@ -56,11 +58,9 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
   }
 
   /** Editing a field clears its error; the next submit validates again. */
-  function edit(field: TripField, set: (value: string) => void) {
-    return (e: ChangeEvent<HTMLInputElement>) => {
-      set(e.target.value);
-      if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
-    };
+  function edit(field: TripField, set: (value: string) => void, value: string) {
+    set(value);
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   }
 
   const fieldProps = (field: TripField) => ({
@@ -77,31 +77,26 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="text-xl font-bold tracking-tight text-ink">Plan a trip</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-ink">
-          Origin
-          <input {...fieldProps("origin")} value={origin} autoComplete="off" required
-            onChange={edit("origin", setOrigin)}
-            ref={(el) => {
-              fieldRefs.current.origin = el;
-              originRef?.(el);
-            }} />
-          {errorText("origin")}
-        </label>
-        <label className="block text-sm font-medium text-ink">
-          Destination
-          <input {...fieldProps("destination")} value={destination} autoComplete="off" required
-            onChange={edit("destination", setDestination)}
-            ref={(el) => { fieldRefs.current.destination = el; }} />
-          {errorText("destination")}
-        </label>
+      <div className="grid gap-3">
+        <PlaceField label="Origin" value={origin} onChange={(value) => edit("origin", setOrigin, value)}
+          fieldProps={fieldProps("origin")} error={errorText("origin")}
+          inputRef={(el) => {
+            fieldRefs.current.origin = el;
+            originRef?.(el);
+          }} />
+        <PlaceField label="Destination" value={destination} onChange={(value) => edit("destination", setDestination, value)}
+          fieldProps={fieldProps("destination")} error={errorText("destination")}
+          inputRef={(el) => {
+            fieldRefs.current.destination = el;
+            destinationRef?.(el);
+          }} />
       </div>
       {/* The date-time field needs about 200px; the load field needs far less. */}
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
         <label className="block text-sm font-medium text-ink">
           Departure
           <input {...fieldProps("departure")} type="datetime-local" value={departure} required
-            onChange={edit("departure", setDeparture)}
+            onChange={(e) => edit("departure", setDeparture, e.target.value)}
             ref={(el) => { fieldRefs.current.departure = el; }} />
           {errorText("departure") || (
             <p id={`${id}-departure-zone`} className="mt-1 text-xs font-normal text-neutral-600">
@@ -112,7 +107,7 @@ export function PlannerForm({ pending, onSubmit, originRef }: Props) {
         <label className="block text-sm font-medium text-ink">
           Load weight (lb)
           <input {...fieldProps("load")} type="number" inputMode="numeric" min={1} max={MAX_LOAD_LB} step={500}
-            value={load} required onChange={edit("load", setLoad)}
+            value={load} required onChange={(e) => edit("load", setLoad, e.target.value)}
             ref={(el) => { fieldRefs.current.load = el; }} />
           {errorText("load")}
         </label>

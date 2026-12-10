@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { memo, useEffect, useId, useMemo, useState } from "react";
 import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
-import type { Checkpoint, PlanResponse, RouteOption } from "../api/types";
+import type { Checkpoint, LatLng, PlanResponse, RouteOption } from "../api/types";
 import { formatDuration, formatMiles } from "../lib/format";
 import { prefersReducedMotion } from "../lib/motion";
 import { RISK_COLOR, RISK_LABEL } from "../lib/risk";
@@ -18,7 +18,6 @@ import { WeatherHeatmapLayer } from "./WeatherHeatmapLayer";
 const US_CENTER: [number, number] = [39.5, -98.35];
 const MAX_ZOOM = 15;
 const FLY_SECONDS = 0.8;
-const CHECKPOINT_ZOOM = 9;
 
 // OpenStreetMap's own tiles suit development and low-traffic demos only (see
 // docs/design/third-party-services.md); production sets a keyed provider through these vars.
@@ -29,7 +28,7 @@ const TILE_ATTRIBUTION =
 
 export type MapViewRequest =
   | { kind: "fit-routes"; nonce: number }
-  | { kind: "checkpoint"; routeId: string; index: number; nonce: number };
+  | { kind: "show-point"; point: LatLng; nonce: number };
 
 interface Props {
   plan: PlanResponse | null;
@@ -81,7 +80,7 @@ export default function RouteMap({
             <WeatherHeatmapLayer heatmap={plan.heatmap} frame={heatmapFrame} visible={showHeatmap} />
             <RouteLayers plan={plan} selectedId={selectedId} onSelect={onSelect} timeZone={timeZone} />
             {truck && <TruckMarker truck={truck} follow={followTruck} />}
-            <ViewController plan={plan} request={viewRequest} timeZone={timeZone} />
+            <ViewController plan={plan} request={viewRequest} />
           </>
         )}
       </MapContainer>
@@ -115,49 +114,25 @@ function InvalidateOnResize() {
 }
 
 /**
- * Moves the view: flies to the routes when a plan arrives, and handles explicit requests
- * ("fit routes", "show checkpoint"). `request` always belongs to the current plan (the planner
- * drops requests made for an earlier plan), so the focused popup can be derived from it.
+ * Moves the view: flies to the routes when a plan arrives, and handles explicit requests ("fit
+ * routes", or a point the map has to show, which keeps the zoom). `request` always belongs to
+ * the current plan: the planner drops requests made for an earlier one.
  */
-function ViewController({ plan, request, timeZone }: {
-  plan: PlanResponse; request: MapViewRequest | null; timeZone: string;
-}) {
+function ViewController({ plan, request }: { plan: PlanResponse; request: MapViewRequest | null }) {
   const map = useMap();
 
   useEffect(() => {
     fitRoutes(map, plan);
   }, [map, plan]);
 
-  const focused = useMemo(
-    () => (request?.kind === "checkpoint" ? findCheckpoint(plan, request.routeId, request.index) : null),
-    [plan, request],
-  );
-
   useEffect(() => {
     if (request?.kind === "fit-routes") fitRoutes(map, plan);
+    if (request?.kind === "show-point" && !map.getBounds().contains(request.point)) {
+      map.panTo(request.point, { animate: !prefersReducedMotion() });
+    }
   }, [map, plan, request]);
 
-  useEffect(() => {
-    if (!focused) return;
-    const { lat, lng } = focused.checkpoint;
-    const zoom = Math.max(map.getZoom(), CHECKPOINT_ZOOM);
-    if (prefersReducedMotion()) map.setView([lat, lng], zoom, { animate: false });
-    else map.flyTo([lat, lng], zoom, { duration: FLY_SECONDS });
-  }, [map, focused]);
-
-  if (!focused || request?.kind !== "checkpoint") return null;
-  // Keyed by request so asking for the same checkpoint again reopens a closed popup.
-  return (
-    <Popup key={request.nonce} position={[focused.checkpoint.lat, focused.checkpoint.lng]} autoPan={false}>
-      <CheckpointDetails cp={focused.checkpoint} routeName={focused.routeName} timeZone={timeZone} />
-    </Popup>
-  );
-}
-
-function findCheckpoint(plan: PlanResponse, routeId: string, index: number) {
-  const route = plan.routes.find((r) => r.id === routeId);
-  const checkpoint = route?.checkpoints[index];
-  return route && checkpoint ? { checkpoint, routeName: route.name } : null;
+  return null;
 }
 
 // Room for the controls along the top edge and for route labels that reach past the lines.

@@ -31,7 +31,7 @@ test("selects routes with the mouse, the arrow keys and the number keys", async 
 
   await cards.nth(2).click();
   await expect(cards.nth(2)).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText(/^Checkpoints on Route A \(\d+\)$/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Checkpoints on Route A" })).toBeVisible();
 
   await page.keyboard.press("ArrowUp");
   await expect(cards.nth(1)).toHaveAttribute("aria-checked", "true");
@@ -133,15 +133,22 @@ test("steps through and plays the forecast hours", async ({ page }) => {
   await expect(page.getByRole("region", { name: "At the truck" })).not.toContainText("Arrived");
 });
 
-test("shows a checkpoint on the map", async ({ page }) => {
+test("keeps the checkpoint list and the truck in step", async ({ page }) => {
   await planDefaultTrip(page);
+  const list = page.getByRole("list", { name: "Checkpoints on Route B" });
+  const panel = page.getByRole("region", { name: "At the truck" });
+  const current = list.locator("[aria-current=step]");
+  await expect(current).toContainText("Start");
 
-  await page.getByText(/^Checkpoints on Route B/).click();
-  await page.getByRole("button", { name: "Show mile 100 on the map" }).click();
+  // Choosing a checkpoint moves the truck there.
+  await list.getByRole("button", { name: /100 mi/ }).first().click();
+  await expect(panel).toContainText("Mile 100 of");
+  await expect(current).toContainText("100 mi");
 
-  const popup = page.locator(".leaflet-popup");
-  await expect(popup).toBeVisible();
-  await expect(popup).toContainText("Route B, mile 100");
+  // Moving the truck moves the list, which scrolls to keep the checkpoint visible.
+  await page.getByRole("slider").fill("48");
+  await expect(list.getByRole("button").last()).toHaveAttribute("aria-current", "step");
+  await expect(current).toBeInViewport({ ratio: 1 });
 });
 
 test("lists the keyboard shortcuts and can turn them off", async ({ page }) => {
@@ -174,3 +181,49 @@ function heatmapSignature(page: Page) {
     return sum;
   });
 }
+
+test("suggests places while typing", async ({ page }) => {
+  const origin = page.getByLabel("Origin");
+  const destination = page.getByLabel("Destination");
+  const options = page.getByRole("option");
+  await expect(origin).toHaveValue("");
+
+  // With the mouse.
+  await origin.pressSequentially("den");
+  await options.filter({ hasText: "Denver, CO" }).click();
+  await expect(origin).toHaveValue("Denver, CO");
+  await expect(origin).toBeFocused();
+  await expect(options).toHaveCount(0);
+
+  // With the keyboard: Escape closes the list, and Enter takes the highlighted place.
+  await destination.pressSequentially("chi");
+  await expect(options).toHaveText(["Chicago, IL"]);
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(destination).toHaveValue("chi");
+  await destination.pressSequentially("c");
+  await expect(options).toHaveText(["Chicago, IL"]);
+  await page.keyboard.press("ArrowDown");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(destination).toHaveValue("Chicago, IL");
+  await expect(page.getByRole("status")).toHaveText("");
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("3 routes found. Route B is recommended.");
+});
+
+test("plans a trip when suggestions are not available", async ({ page }) => {
+  await page.route("**/api/places/suggest/**", (route) => route.abort());
+  await planDefaultTrip(page);
+});
+
+test("changes a place from the trip summary", async ({ page }) => {
+  await planDefaultTrip(page);
+  await page.getByRole("heading", { name: "Denver, CO to Chicago, IL" }).getByText("Chicago, IL").click();
+  const destination = page.getByLabel("Destination");
+  await expect(destination).toBeFocused();
+  await page.keyboard.type("Omaha, NE"); // replaces the selected text
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Denver, CO to Omaha, NE" })).toBeVisible();
+});

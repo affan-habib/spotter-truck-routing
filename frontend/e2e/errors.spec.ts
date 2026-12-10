@@ -19,6 +19,7 @@ test("checks the form and focuses the first problem", async ({ page }) => {
 
   // A departure that has passed, as in a tab left open for hours.
   await origin.fill("Denver, CO");
+  await page.getByLabel("Destination").fill("Chicago, IL");
   await load.fill("36000");
   const threeHoursAgo = await page.evaluate(() => {
     const local = new Date(Date.now() - 3 * 3_600_000 - new Date().getTimezoneOffset() * 60_000);
@@ -33,7 +34,7 @@ test("checks the form and focuses the first problem", async ({ page }) => {
 
 test("recovers from a provider failure with Try again", async ({ page, request }) => {
   const origin = `Omaha, NE ${freshZip()}`;
-  await failProviderRequests(request, origin);
+  await failProviderRequests(request, `/geocode/${origin}`);
 
   await planTrip(page, { origin, destination: "Kansas City, MO" });
   const alert = page.getByRole("alert").filter({ hasText: "We couldn't get an answer from TomTom." });

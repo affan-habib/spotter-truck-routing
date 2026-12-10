@@ -3,6 +3,7 @@
  *
  * The Django API is pointed here through TOMTOM_BASE_URL and OPEN_METEO_BASE_URL. Answers are
  * computed from each request, so they stay valid whatever the date:
+ * - place suggestions are the names in that file that start with the typed text;
  * - geocoding looks the query up in ../fixtures/places.json, ignoring a trailing ZIP code;
  * - routing returns a direct route plus alternatives that curve north and south, at 55 mph;
  * - the forecast is calm except for a snowstorm between Denver and Chicago that lasts for the
@@ -103,6 +104,15 @@ function geocode(query) {
   };
 }
 
+function suggest(text) {
+  const names = Object.values(PLACES).map((place) => place.name);
+  return {
+    results: names
+      .filter((name) => name.toLowerCase().startsWith(text.toLowerCase()))
+      .map((name) => ({ type: "Geography", entityType: "Municipality", address: { freeformAddress: name } })),
+  };
+}
+
 function calculateRoute(locations, maxAlternatives) {
   const stops = locations.split(":").map((pair) => pair.split(",").map(Number));
   if (stops.length > 2) {
@@ -179,12 +189,13 @@ async function handle(req, res) {
     return send(res, failure.status, { detailedError: { code: "STUB_FAILURE", message: "Armed by a test" } });
   }
 
-  const tomTom = path.startsWith("/search/2/geocode/") || path.startsWith("/routing/1/calculateRoute/");
+  const tomTom = path.startsWith("/search/2/") || path.startsWith("/routing/1/calculateRoute/");
   if (tomTom && url.searchParams.get("key") !== API_KEY) {
     return send(res, 403, { detailedError: { code: "FORBIDDEN", message: "Unknown key" } });
   }
   let match;
   if ((match = path.match(/^\/search\/2\/geocode\/(.+)\.json$/))) return send(res, 200, geocode(match[1]));
+  if ((match = path.match(/^\/search\/2\/search\/(.+)\.json$/))) return send(res, 200, suggest(match[1]));
   if ((match = path.match(/^\/routing\/1\/calculateRoute\/([^/]+)\/json$/))) {
     return send(res, 200, calculateRoute(match[1], Number(url.searchParams.get("maxAlternatives") ?? 0)));
   }

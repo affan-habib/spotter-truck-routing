@@ -10,7 +10,6 @@ import { handleRadioGroupKey } from "../lib/radioGroup";
 import { describeWorst } from "../lib/recommendation";
 import { RISK_LABEL } from "../lib/risk";
 import { formatTripTime } from "../lib/tripTime";
-import { CheckpointTable } from "./CheckpointTable";
 import { RiskStrip } from "./RiskStrip";
 import { RouteChip } from "./RouteChip";
 
@@ -22,15 +21,13 @@ interface Props {
   selectedId: string;
   timeZone: string;
   onSelect: (id: string) => void;
-  onShowCheckpoint: (routeId: string, index: number) => void;
 }
 
-/** Memoised, so playback does not re-render the cards and the checkpoint table. */
+/** Memoised, so playback does not re-render the cards. */
 export const RouteList = memo(function RouteList({
-  tracks, recommendedId, recommendationReason, selectedId, timeZone, onSelect, onShowCheckpoint,
+  tracks, recommendedId, recommendationReason, selectedId, timeZone, onSelect,
 }: Props) {
   const ids = tracks.map((track) => track.route.id);
-  const selected = tracks.find((track) => track.route.id === selectedId)?.route;
 
   // Keep the selected card visible in its panel when the selection changes from the map or a
   // shortcut. On small screens the cards are below the map, and the page must not jump to them.
@@ -65,8 +62,6 @@ export const RouteList = memo(function RouteList({
           />
         ))}
       </div>
-
-      {selected && <CheckpointTable route={selected} timeZone={timeZone} onShowCheckpoint={onShowCheckpoint} />}
     </section>
   );
 });
