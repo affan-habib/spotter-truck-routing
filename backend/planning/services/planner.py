@@ -114,7 +114,8 @@ class Planner:
         samples = [place_checkpoints(g, request.interval_miles, departure) for g in geometries]
         grid = build_grid(geometries)
         longest = max(g.duration_seconds for g in geometries)
-        with ThreadPoolExecutor(max_workers=1) as pool:  # beside the forecasts, so it adds no wait
+        # The time zone is looked up beside the forecasts, with a short timeout of its own.
+        with ThreadPoolExecutor(max_workers=1) as pool:
             zone = pool.submit(self._time_zone, origin)
             forecasts = self._forecasts(samples, grid, departure, longest)
             time_zone = zone.result()

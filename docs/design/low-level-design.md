@@ -347,7 +347,8 @@ backend/
   `wind_speed_unit=mph`, `precipitation_unit=inch`, `temperature_unit=fahrenheit`,
   `timezone=GMT`, `timeformat=unixtime` and whole-day `start_date`/`end_date`.
 - The origin's zone comes from one small request with `timezone=auto`, run beside the forecasts
-  and cached for 7 days. If it fails, `time_zone` is `null` and the plan is still returned.
+  and cached for 7 days. It gets a 3-second timeout and no retry, because it only labels times. If
+  it fails, `time_zone` is `null` and the plan is still returned.
 - At most four requests run at a time. Each location's series is cached for 30 minutes, keyed by
   rounded coordinates and date range.
 - Hour *i* runs from reading *i* to reading *i + 1*. Rain (`rain + showers`) and snow

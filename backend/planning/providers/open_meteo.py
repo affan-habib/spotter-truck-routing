@@ -11,6 +11,8 @@ from datetime import UTC, date, datetime
 from itertools import pairwise
 from typing import Any
 
+import httpx
+
 from ..domain.models import HourlySeries, LatLng
 from .base import DataSource, ProviderError
 from .http import JsonService
@@ -19,6 +21,8 @@ BASE_URL = "https://api.open-meteo.com"
 HOURLY_VARIABLES = "wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code"
 MAX_LOCATIONS_PER_REQUEST = 100
 MAX_PARALLEL_REQUESTS = 4
+# The time zone only labels times, so a slow answer is not worth waiting for.
+TIME_ZONE_TIMEOUT = httpx.Timeout(3.0)
 
 # WMO weather interpretation codes, as documented by Open-Meteo.
 WEATHER_CODES = {
@@ -79,6 +83,8 @@ class OpenMeteo:
         response = self._service.get(
             self._url,
             {"latitude": f"{point[0]:.4f}", "longitude": f"{point[1]:.4f}", "timezone": "auto"},
+            timeout=TIME_ZONE_TIMEOUT,
+            retry=False,
         )
         body = self._service.json(response)
         if response.status_code != 200:

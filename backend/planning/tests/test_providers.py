@@ -95,6 +95,16 @@ def test_open_meteo_names_the_time_zone_of_a_place():
     assert params["timezone"] == "auto"
 
 
+def test_a_slow_time_zone_lookup_is_given_up_quickly_and_not_retried():
+    recorder = Recorder(httpx.ReadTimeout("slow"))
+
+    with pytest.raises(ProviderError):
+        OpenMeteo(service(recorder)).time_zone((39.7392, -104.9903))
+
+    (request,) = recorder.requests
+    assert max(request.extensions["timeout"].values()) <= 3
+
+
 def test_each_hour_takes_the_amounts_reported_at_its_end_and_the_higher_wind():
     item = forecast(
         hours=3,
