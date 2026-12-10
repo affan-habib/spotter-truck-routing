@@ -41,6 +41,10 @@ Chosen option: "option 1".
   field follows the WAI-ARIA combobox pattern. The list says when
   it is searching, when nothing matches and when suggestions are not available, and then offers to
   use what was typed.
+- **Current location:** an empty origin offers it, as maps apps do. `POST /api/places/locate/`
+  turns the browser's position into a name, with TomTom's reverse geocoding or, without a key,
+  Nominatim's. Nothing is asked of the browser until the driver chooses it. The position goes to
+  our API and the provider; it is not in our URLs, and it is not stored with the trip.
 - **Only the name is used.** The plan geocodes it as before, so a typed place and a picked one
   take the same path, and the planning contract does not change.
 

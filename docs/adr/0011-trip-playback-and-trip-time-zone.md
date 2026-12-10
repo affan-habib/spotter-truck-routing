@@ -48,17 +48,18 @@ time zone lets times be compared and subtracted.
 - **The time zone** is the origin's. The API returns it as `time_zone` (an IANA name), from an
   Open-Meteo lookup that runs beside the forecasts and is cached for 7 days. If the lookup
   fails, the plan is still returned with `null`, and the page uses the viewer's zone and says so.
-- **The departure** is "Leave now" unless the user schedules a day and a time in quarter hours.
-  Scheduled times are in the viewer's local time. A note that named that zone was removed as clutter: for a trip that starts where the
-  viewer is, which is the usual case, it said nothing new. The trip summary shows the departure in
-  the origin's zone.
+- **The departure** is one field that shows the current time,
+  for leaving now. It opens a picker for a day and a time in
+  quarter hours, in the viewer's local time. A note that named that zone was removed as clutter:
+  for a trip that starts where the viewer is, which is the usual case, it said nothing new. The
+  trip summary shows the departure in the origin's zone.
 
 ### Consequences
 
 - Good, because the slider answers "what will it be like when I get there?".
 - Good, because playback needs no extra requests, and the truck glides between checkpoints.
 - Bad, because arrival times in another zone differ from the clock on the wall there. The page
-  names the zone it uses.
+  names the zone only when it is not the origin's; the line was removed otherwise as clutter.
 - Bad, because a viewer outside the origin's zone schedules a departure in one zone and reads the
   plan in another.
 - Bad, because a plan for a new origin needs one more weather provider request.

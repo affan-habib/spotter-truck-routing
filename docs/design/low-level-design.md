@@ -100,6 +100,12 @@ Names for a partly typed origin or destination, best first, at most five:
 `q` has up to 200 characters; fewer than three letters return an empty list. Errors use the same
 format and status codes as above ([ADR-0012](../adr/0012-place-suggestions.md)).
 
+### `POST /api/places/locate/`
+
+The name of the place at a position: `{"lat": 39.74, "lng": -104.99}` returns
+`{"name": "Denver, CO"}`. The position is in the body, so it stays out of access logs. Outside the
+United States the answer is a 422 with a message for the driver. It shares the suggestions' throttle.
+
 ### `GET /api/health/`
 
 Returns `{"status": "ok"}`. Used by the host's health check.
@@ -123,10 +129,11 @@ frontend/src/
     api/
       types.ts                wire contract (section 1)
       client.ts               planRoutes(): POST to the API, 60 s timeout, readable PlanError messages
-      places.ts               suggestPlaces(): names for a partly typed place, or null on failure
+      places.ts               suggestPlaces(): names for a partly typed place; placeAt(): the name of a position
       errors.ts               PlanError, which says whether sending the same trip again can help
     hooks/
       usePlanRoutes.ts        owns the in-flight request: abort, late-response guard, retry
+      useCurrentLocation.ts   the driver's position from the browser, and the name of the place there
       usePlaceSuggestions.ts  waits for a pause in typing and keeps only the latest search
       useTrip.ts              a plan's routes, the selected one, the truck and map requests
       useTripForm.ts          whether the trip form is open, and focus when it opens and folds
@@ -134,15 +141,18 @@ frontend/src/
       useKeyboardShortcuts.ts document key listener; the shortcuts on/off preference
     components/
       RoutePlanner.tsx        page layout, shortcut handlers, live status
-      PlannerHeader.tsx       title, time zone and the shortcuts button
       PlanAlert.tsx           a failed plan, with "Try again" when that can help
       ResultsSkeleton.tsx     stands in for the route cards while loading
       MapControls.tsx         heatmap switch, "Show all routes" and the legend, over the map
       TripSummary.tsx         the planned trip in short, with "Edit trip"
+      PlannerHeader.tsx       title and the shortcuts button
       PlannerForm.tsx         trip form; shows each field's error and focuses the first one
       PlaceField.tsx          place input with suggestions (combobox)
-      DepartureField.tsx      leave now, or a scheduled day and time
-      SegmentedControl.tsx    a row of choices with one selected (radio group)
+      DepartureField.tsx      shows when the trip leaves, and opens the picker
+      DeparturePicker.tsx     leave now, or scroll to a day and a time in quarter hours
+      Wheel.tsx               one scrolling column of the picker (listbox)
+      FieldIcon.tsx           the icon inside a form field
+      IntervalField.tsx       every 10, 25 or 50 miles, on one line (radio group)
       PlanNotes.tsx           the API's notices and the data-source credits
       RouteList.tsx           ranked route cards (radio group)
       CheckpointList.tsx      every checkpoint as text, folded until asked for
@@ -185,6 +195,9 @@ Unit tests (`*.test.ts`) sit beside the code they test.
   says that the site is not connected.
 - The place fields start empty and suggest names after three letters and a 250 ms pause. The list
   also says when it is searching, finds nothing or is not available.
+- An empty origin offers "Use my current location". The browser asks for permission only after
+  that choice, and the field is filled with the name of the place, as if it were typed. Any
+  failure is explained under the field.
 - The form checks each field before sending, with the API's limits: both places, two different
   places, a departure from an hour ago to seven days ahead, and a load of 1 to 80,000 lb. This
   also catches a tab left open for hours, whose scheduled departure has passed. "Leave now" is
@@ -258,8 +271,8 @@ points where the wind blows, from 10 mph.
 | `m` | Move focus to the map, where arrow keys pan and `+`/`-` zoom |
 
 Shortcuts are ignored while typing in a field, with Ctrl, Alt or ⌘ held, and while a dialog is
-open. They can be turned off in the dialog, which opens from the header, or from the end of the
-page on small screens. The other accessibility and layout rules are listed
+open. They can be turned off in the dialog, which opens from the header.
+The other accessibility and layout rules are listed
 in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 
 ### Tests
@@ -278,7 +291,7 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 - The journeys: a plan with its recommendation and credits; choosing routes by mouse, arrow keys
   number keys and the map labels; driving the truck into the storm; times in the origin's zone;
   playback with reduced motion; the slider, `[`, `]`, Play and the heatmap toggle; the
-  checkpoint list and the truck in step; picking suggested places with mouse and keyboard; the shortcuts dialog and its off switch; form validation, including a
+  checkpoint list and the truck in step; picking suggested places with mouse and keyboard; starting at the driver's own position; the shortcuts dialog and its off switch; form validation, including a
   departure that has passed; recovery from a provider failure with "Try again"; an unknown
   place, which offers no retry and clears the last plan; and the phone layout, where results
   come into view.
@@ -393,6 +406,7 @@ backend/
 class Geocoder(Protocol):
     source: DataSource
     def geocode(self, query: str) -> Place: ...
+    def name_at(self, point: LatLng) -> str: ...   # raises OutsideCoverage outside the US
 
 class Router(Protocol):
     source: DataSource
