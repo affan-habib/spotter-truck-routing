@@ -44,8 +44,8 @@ The development fallback needs no keys, but it is for light development use only
 - **Nominatim:** read the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
   before using it. It allows at most one request per second per application, requires a
   User-Agent that identifies the application, expects results to be cached, forbids bulk
-  geocoding and autocomplete (so place suggestions come from Open-Meteo instead), and requires OpenStreetMap attribution. The API spaces Nominatim requests one
-  second apart within a process, caches every result for seven days, sends `HTTP_USER_AGENT`,
+  geocoding and autocomplete (so place suggestions come from Open-Meteo instead), and requires
+  OpenStreetMap attribution. The API spaces Nominatim requests one second apart within a process, caches every result for seven days, sends `HTTP_USER_AGENT`,
   and lists OpenStreetMap as a data source in every plan. Run a single process while using
   the fallback, because the spacing is per process.
 - **OSRM demo server:** see its [usage policy](https://github.com/Project-OSRM/osrm-backend/wiki/API%20Usage%20Policy).

@@ -31,13 +31,3 @@ from [template.md](template.md).
   the old one and update both statuses. Fixing typos and links is fine.
 - **Every ADR says how it is confirmed** (tests, review checks or measurements), so it stays
   verifiable.
-
-## History
-
-On 2026-12-10, during their first review, the ADRs were restructured into MADR format,
-renumbered and accepted by Affan Habib. Old to new numbers: 0001 → 0001 and 0002,
-0002 → 0003, 0003 → 0004, 0004 → 0005, 0005 → 0006 and 0007, 0006 → 0008, 0007 → 0009.
-ADR-0010 is new.
-
-Later that day the layout described in ADR-0010 was updated in place for the redesign, before
-its first release, and ADR-0011 and ADR-0012 were added.

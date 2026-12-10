@@ -128,10 +128,16 @@ frontend/src/
     hooks/
       usePlanRoutes.ts        owns the in-flight request: abort, late-response guard, retry
       usePlaceSuggestions.ts  waits for a pause in typing and keeps only the latest search
+      useTrip.ts              a plan's routes, the selected one, the truck and map requests
+      useTripForm.ts          whether the trip form is open, and focus when it opens and folds
       useTripPlayback.ts      owns the moment shown and the animation that advances it
       useKeyboardShortcuts.ts document key listener; the shortcuts on/off preference
     components/
-      RoutePlanner.tsx        page layout and state, shortcut handlers, live status
+      RoutePlanner.tsx        page layout, shortcut handlers, live status
+      PlannerHeader.tsx       title, time zone and the shortcuts button
+      PlanAlert.tsx           a failed plan, with "Try again" when that can help
+      ResultsSkeleton.tsx     stands in for the route cards while loading
+      MapControls.tsx         heatmap switch, "Show all routes" and the legend, over the map
       TripSummary.tsx         the planned trip in short, with "Edit trip"
       PlannerForm.tsx         trip form; shows each field's error and focuses the first one
       PlaceField.tsx          place input with suggestions (combobox)
@@ -160,6 +166,7 @@ frontend/src/
       weatherScene.ts         what the weather picture shows, and the drawing
       worstWeather.ts         one line on a route's worst weather and where it starts
       routeStyle.ts           route colours and where their labels go
+      mapPanel.ts             finds, focuses and scrolls to the map
       layout.ts               whether the page is in its small-screen layout
       heatmapImage.ts         heatmap levels to RGBA pixels
       shortcuts.ts            shortcut list and the typing-target filter
@@ -196,10 +203,11 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 | State | Owner | Notes |
 |-------|-------|-------|
 | Request lifecycle (`plan`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads. A failure clears it, so old routes are never read as the answer to the trip that failed. `error` holds the message and whether a retry can help; `retry()` repeats the last request. The request is aborted on unmount. |
-| Selected route | `RoutePlanner` | Stored together with its plan, so a new plan selects its recommended route without an effect. |
-| Map view requests ("show all routes", "show checkpoint") | `RoutePlanner` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
+| Selected route | `useTrip` | Stored together with its plan, so a new plan selects its recommended route without an effect. |
+| Map view requests ("show all routes", "show checkpoint") | `useTrip` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
 | Moment shown, playing, speed | `useTripPlayback` | Hours after departure, advanced with `requestAnimationFrame`. Reset to 0 on each submit. Moving the slider stops playback; Play after arrival starts over ([ADR-0011](../adr/0011-trip-playback-and-trip-time-zone.md)). |
 | Truck position, weather, next hazard | derived | Calculated from the selected route's checkpoints and the moment shown; never stored. |
+| Whether the trip form is open | `useTripForm` | Stored with the plan being edited, so a new plan folds the form away. |
 | Whether the map shows all routes | `RoutePlanner` | Reported by `RouteMap` after each move. "Show all routes" appears only when it would change something. |
 | Heatmap visibility | `RoutePlanner` | Independent of playback. |
 | Heatmap overlay and canvas | `WeatherHeatmapLayer` | Recreated when the plan or visibility changes. The canvas is redrawn only when the hour changes. |

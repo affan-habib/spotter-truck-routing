@@ -46,11 +46,3 @@ export function pointAtMile(line: LatLng[], cumulative: number[], mile: number):
   const [bLat, bLng] = line[i];
   return [aLat + (bLat - aLat) * t, aLng + (bLng - aLng) * t];
 }
-
-/** Miles at which to sample: 0, step, 2·step, …, and always the destination. */
-export function sampleMiles(totalMiles: number, step: number): number[] {
-  const out: number[] = [];
-  for (let m = 0; m < totalMiles; m += step) out.push(m);
-  out.push(totalMiles);
-  return out;
-}

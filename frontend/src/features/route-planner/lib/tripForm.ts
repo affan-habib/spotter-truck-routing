@@ -1,7 +1,8 @@
+import { HOUR_MS } from "./playback";
+
 /** The heaviest load the API accepts, in pounds. */
 export const MAX_LOAD_LB = 80_000;
 
-const HOUR_MS = 3_600_000;
 /** The API accepts departures from an hour ago up to seven days ahead. */
 const EARLIEST_DEPARTURE_MS = HOUR_MS;
 const LATEST_DEPARTURE_MS = 7 * 24 * HOUR_MS;

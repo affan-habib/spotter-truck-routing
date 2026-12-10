@@ -6,6 +6,7 @@ import { memo, useEffect, useId, useMemo, useState } from "react";
 import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import type { Checkpoint, LatLng, PlanResponse, RouteOption } from "../api/types";
 import { formatDuration, formatMiles } from "../lib/format";
+import { MAP_ID } from "../lib/mapPanel";
 import { prefersReducedMotion } from "../lib/motion";
 import { RISK_COLOR, RISK_LABEL } from "../lib/risk";
 import { labelPoints, routeColor } from "../lib/routeStyle";
@@ -99,7 +100,7 @@ function MapAccessibility({ instructionsId }: { instructionsId: string }) {
     el.setAttribute("aria-roledescription", "map");
     el.setAttribute("aria-label", "Route map");
     el.setAttribute("aria-describedby", instructionsId);
-    el.id = "route-map";
+    el.id = MAP_ID;
   }, [map, instructionsId]);
   return null;
 }
