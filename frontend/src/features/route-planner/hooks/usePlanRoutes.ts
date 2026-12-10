@@ -14,7 +14,8 @@ export interface PlanFailure {
 /**
  * Owns the in-flight planning request. A new submission aborts the previous one, a late
  * response from an aborted request is ignored, and the last good plan stays visible
- * while a new plan loads or if it fails.
+ * while a new plan loads. A failure clears it, so old routes are never read as the answer to
+ * the trip that failed.
  */
 export function usePlanRoutes() {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
@@ -38,6 +39,7 @@ export function usePlanRoutes() {
       setPlan(next);
     } catch (e) {
       if (controller.signal.aborted) return;
+      setPlan(null);
       setError(
         e instanceof PlanError
           ? { message: e.message, retryable: e.retryable }

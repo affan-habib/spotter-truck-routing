@@ -3,12 +3,15 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { memo, useEffect, useId, useMemo, useState } from "react";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap, ZoomControl } from "react-leaflet";
 import type { Checkpoint, PlanResponse, RouteOption } from "../api/types";
-import { formatDuration, formatEta, formatMiles } from "../lib/format";
+import { formatDuration, formatMiles } from "../lib/format";
 import { prefersReducedMotion } from "../lib/motion";
 import { RISK_COLOR, RISK_LABEL } from "../lib/risk";
+import { labelPoints, routeColor } from "../lib/routeStyle";
 import { riskSegments } from "../lib/segments";
+import { formatTripTime } from "../lib/tripTime";
+import { EndpointMarker, RouteLabel, TruckMarker, type TruckOnMap } from "./MapMarkers";
 import { RiskBadge } from "./RiskBadge";
 import { WeatherHeatmapLayer } from "./WeatherHeatmapLayer";
 
@@ -28,26 +31,23 @@ export type MapViewRequest =
   | { kind: "fit-routes"; nonce: number }
   | { kind: "checkpoint"; routeId: string; index: number; nonce: number };
 
-export interface MapInsets {
-  /** Pixels covered by overlays at the top and bottom of the map, kept clear when fitting. */
-  top: number;
-  bottom: number;
-}
-
 interface Props {
   plan: PlanResponse | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  forecastHour: number;
+  /** The heatmap frame to show: the hour the truck is in. */
+  heatmapFrame: number;
   showHeatmap: boolean;
+  truck: TruckOnMap | null;
+  /** Keep the truck in view, while the trip is playing. */
+  followTruck: boolean;
+  timeZone: string;
   viewRequest: MapViewRequest | null;
-  /** Measures the overlays when the map fits the routes. */
-  getInsets: () => MapInsets;
 }
 
 /** Client-only (Leaflet reads `window` on import); loaded through next/dynamic with ssr: false. */
 export default function RouteMap({
-  plan, selectedId, onSelect, forecastHour, showHeatmap, viewRequest, getInsets,
+  plan, selectedId, onSelect, heatmapFrame, showHeatmap, truck, followTruck, timeZone, viewRequest,
 }: Props) {
   const instructionsId = useId();
   // One canvas renderer per map. Extra padding keeps routes drawn while panning; tolerance
@@ -69,16 +69,19 @@ export default function RouteMap({
         zoomDelta={0.5}
         wheelPxPerZoomLevel={120}
         renderer={renderer}
+        zoomControl={false}
         className="h-full w-full"
       >
         <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} keepBuffer={4} updateWhenZooming={false} />
+        <ZoomControl position="bottomright" />
         <MapAccessibility instructionsId={instructionsId} />
         <InvalidateOnResize />
         {plan && (
           <>
-            <WeatherHeatmapLayer heatmap={plan.heatmap} hour={forecastHour} visible={showHeatmap} />
-            <RouteLayers plan={plan} selectedId={selectedId} onSelect={onSelect} />
-            <ViewController plan={plan} request={viewRequest} getInsets={getInsets} />
+            <WeatherHeatmapLayer heatmap={plan.heatmap} frame={heatmapFrame} visible={showHeatmap} />
+            <RouteLayers plan={plan} selectedId={selectedId} onSelect={onSelect} timeZone={timeZone} />
+            {truck && <TruckMarker truck={truck} follow={followTruck} />}
+            <ViewController plan={plan} request={viewRequest} timeZone={timeZone} />
           </>
         )}
       </MapContainer>
@@ -116,14 +119,14 @@ function InvalidateOnResize() {
  * ("fit routes", "show checkpoint"). `request` always belongs to the current plan (the planner
  * drops requests made for an earlier plan), so the focused popup can be derived from it.
  */
-function ViewController({ plan, request, getInsets }: {
-  plan: PlanResponse; request: MapViewRequest | null; getInsets: () => MapInsets;
+function ViewController({ plan, request, timeZone }: {
+  plan: PlanResponse; request: MapViewRequest | null; timeZone: string;
 }) {
   const map = useMap();
 
   useEffect(() => {
-    fitRoutes(map, plan, getInsets());
-  }, [map, plan, getInsets]);
+    fitRoutes(map, plan);
+  }, [map, plan]);
 
   const focused = useMemo(
     () => (request?.kind === "checkpoint" ? findCheckpoint(plan, request.routeId, request.index) : null),
@@ -131,8 +134,8 @@ function ViewController({ plan, request, getInsets }: {
   );
 
   useEffect(() => {
-    if (request?.kind === "fit-routes") fitRoutes(map, plan, getInsets());
-  }, [map, plan, request, getInsets]);
+    if (request?.kind === "fit-routes") fitRoutes(map, plan);
+  }, [map, plan, request]);
 
   useEffect(() => {
     if (!focused) return;
@@ -146,7 +149,7 @@ function ViewController({ plan, request, getInsets }: {
   // Keyed by request so asking for the same checkpoint again reopens a closed popup.
   return (
     <Popup key={request.nonce} position={[focused.checkpoint.lat, focused.checkpoint.lng]} autoPan={false}>
-      <CheckpointDetails cp={focused.checkpoint} routeName={focused.routeName} />
+      <CheckpointDetails cp={focused.checkpoint} routeName={focused.routeName} timeZone={timeZone} />
     </Popup>
   );
 }
@@ -157,40 +160,60 @@ function findCheckpoint(plan: PlanResponse, routeId: string, index: number) {
   return route && checkpoint ? { checkpoint, routeName: route.name } : null;
 }
 
-function fitRoutes(map: L.Map, plan: PlanResponse, insets: MapInsets) {
+// Room for the controls along the top edge and for route labels that reach past the lines.
+const FIT_PADDING = { top: 72, side: 44, bottom: 36 };
+
+function fitRoutes(map: L.Map, plan: PlanResponse) {
   const bounds = L.latLngBounds(plan.routes.flatMap((r) => r.geometry));
   if (!bounds.isValid()) return;
+  // A new plan also changes the layout around the map; use its size as it is now.
+  map.invalidateSize({ animate: false });
   const options: L.FitBoundsOptions = {
-    paddingTopLeft: [24, insets.top + 16],
-    paddingBottomRight: [24, insets.bottom + 16],
+    paddingTopLeft: [FIT_PADDING.side, FIT_PADDING.top],
+    paddingBottomRight: [FIT_PADDING.side, FIT_PADDING.bottom],
     maxZoom: 10,
   };
   if (prefersReducedMotion()) map.fitBounds(bounds, { ...options, animate: false });
   else map.flyToBounds(bounds, { ...options, duration: FLY_SECONDS });
 }
 
-/** Memoised so forecast-slider changes (which only affect the heatmap) skip this subtree. */
-const RouteLayers = memo(function RouteLayers({
-  plan, selectedId, onSelect,
-}: { plan: PlanResponse; selectedId: string | null; onSelect: (id: string) => void }) {
-  // Draw the selected route last so it sits on top.
+/** Memoised, so playback (which only moves the truck and the heatmap) skips this subtree. */
+const RouteLayers = memo(function RouteLayers({ plan, selectedId, onSelect, timeZone }: {
+  plan: PlanResponse; selectedId: string | null; onSelect: (id: string) => void; timeZone: string;
+}) {
+  const labels = useMemo(() => labelPoints(plan.routes), [plan]);
+  // Layers are drawn in the order they are added. The key includes the selection, so a change
+  // adds both affected routes again and the selected one, which is last, ends up on top.
   const ordered = [...plan.routes].sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId));
   return (
     <>
+      {ordered.map((route) => {
+        const selected = route.id === selectedId;
+        return (
+          <RouteLayer key={`${route.id}-${selected}`} route={route} selected={selected} timeZone={timeZone}
+            recommended={route.id === plan.recommended_route_id} onSelect={onSelect} />
+        );
+      })}
+      <EndpointMarker kind="origin" place={plan.origin} />
+      <EndpointMarker kind="destination" place={plan.destination} />
       {ordered.map((route) => (
-        <RouteLayer key={route.id} route={route} selected={route.id === selectedId}
-          recommended={route.id === plan.recommended_route_id} onSelect={onSelect} />
+        <RouteLabel key={route.id} route={route} position={labels.get(route.id) ?? route.geometry[0]}
+          selected={route.id === selectedId} onSelect={onSelect} />
       ))}
-      <EndpointMarker lat={plan.origin.lat} lng={plan.origin.lng} label={`Origin: ${plan.origin.name}`} />
-      <EndpointMarker lat={plan.destination.lat} lng={plan.destination.lng} label={`Destination: ${plan.destination.name}`} />
     </>
   );
 });
 
-function RouteLayer({ route, selected, recommended, onSelect }: {
-  route: RouteOption; selected: boolean; recommended: boolean; onSelect: (id: string) => void;
+/**
+ * The selected route is wide, outlined in black and coloured by risk. The others are thinner
+ * lines in their own route colour, with the checkpoints above Low risk marked along them.
+ */
+function RouteLayer({ route, selected, recommended, onSelect, timeZone }: {
+  route: RouteOption; selected: boolean; recommended: boolean; onSelect: (id: string) => void; timeZone: string;
 }) {
   const segments = useMemo(() => riskSegments(route), [route]);
+  // A dot every 25 miles would hide a thin line, so the other routes only show where risk is.
+  const checkpoints = selected ? route.checkpoints : route.checkpoints.filter((cp) => cp.risk_level !== "low");
   const handlers = useMemo(() => ({ click: () => onSelect(route.id) }), [onSelect, route.id]);
   const summary = (
     <Tooltip sticky>
@@ -202,22 +225,28 @@ function RouteLayer({ route, selected, recommended, onSelect }: {
 
   return (
     <>
-      {/* The dark casing keeps risk colours legible over tiles and the heatmap. */}
       <Polyline positions={route.geometry} eventHandlers={handlers}
-        pathOptions={{ color: selected ? "#0f172a" : "#475569", weight: selected ? 9 : 6, opacity: selected ? 0.9 : 0.4 }}>
+        pathOptions={selected ? { color: "#0b0f17", weight: 10, opacity: 1 } : { color: "#fff", weight: 7, opacity: 0.9 }}>
         {summary}
       </Polyline>
-      {segments.map((seg, i) => (
-        <Polyline key={i} positions={seg.points} eventHandlers={handlers}
-          pathOptions={{ color: RISK_COLOR[seg.level], weight: selected ? 5 : 3, opacity: selected ? 1 : 0.5 }}>
+      {selected ? (
+        segments.map((seg, i) => (
+          <Polyline key={i} positions={seg.points} eventHandlers={handlers}
+            pathOptions={{ color: RISK_COLOR[seg.level], weight: 5 }}>
+            {summary}
+          </Polyline>
+        ))
+      ) : (
+        <Polyline positions={route.geometry} eventHandlers={handlers}
+          pathOptions={{ color: routeColor(route), weight: 3.5 }}>
           {summary}
         </Polyline>
-      ))}
-      {route.checkpoints.map((cp) => (
-        <CircleMarker key={cp.index} center={[cp.lat, cp.lng]} radius={selected ? 5 : 2.5}
-          pathOptions={{ color: "#fff", weight: 1.5, fillColor: RISK_COLOR[cp.risk_level], fillOpacity: selected ? 1 : 0.5 }}>
+      )}
+      {checkpoints.map((cp) => (
+        <CircleMarker key={cp.index} center={[cp.lat, cp.lng]} radius={selected ? 4 : 3.5}
+          pathOptions={{ color: "#fff", weight: 1.25, fillColor: RISK_COLOR[cp.risk_level], fillOpacity: 1 }}>
           <Popup>
-            <CheckpointDetails cp={cp} routeName={route.name} />
+            <CheckpointDetails cp={cp} routeName={route.name} timeZone={timeZone} />
           </Popup>
         </CircleMarker>
       ))}
@@ -225,11 +254,11 @@ function RouteLayer({ route, selected, recommended, onSelect }: {
   );
 }
 
-function CheckpointDetails({ cp, routeName }: { cp: Checkpoint; routeName: string }) {
+function CheckpointDetails({ cp, routeName, timeZone }: { cp: Checkpoint; routeName: string; timeZone: string }) {
   return (
-    <div className="space-y-1 text-xs text-slate-800">
+    <div className="space-y-1 text-xs text-ink">
       <div className="font-semibold">{routeName}, mile {Math.round(cp.mile)}</div>
-      <div>Arrives {formatEta(cp.eta)}</div>
+      <div>Arrives {formatTripTime(cp.eta, timeZone)}</div>
       <div>
         {cp.weather.summary}: wind {cp.weather.wind_mph} mph, rain {cp.weather.rain_in_hr} in/hr,
         snow {cp.weather.snow_in_hr} in/hr
@@ -239,14 +268,5 @@ function CheckpointDetails({ cp, routeName }: { cp: Checkpoint; routeName: strin
         <ul className="list-disc pl-4">{cp.risk_reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       )}
     </div>
-  );
-}
-
-function EndpointMarker({ lat, lng, label }: { lat: number; lng: number; label: string }) {
-  return (
-    <CircleMarker center={[lat, lng]} radius={8}
-      pathOptions={{ color: "#0f172a", weight: 3, fillColor: "#fff", fillOpacity: 1 }}>
-      <Tooltip direction="top" offset={[0, -8]}>{label}</Tooltip>
-    </CircleMarker>
   );
 }

@@ -10,13 +10,12 @@ export default function PlannerError({ error, retry }: { error: unknown; retry: 
 
   return (
     <main className="flex h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 className="text-lg font-semibold text-slate-900">Something went wrong</h1>
-      <p className="max-w-md text-sm text-slate-600">
+      <h1 className="text-2xl font-bold tracking-tight">Something went wrong</h1>
+      <p className="max-w-md text-sm text-neutral-600">
         The route planner hit an unexpected error. Your trip details were not sent anywhere.
       </p>
       <button type="button" onClick={() => retry()}
-        className="min-h-11 rounded-md bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800
-          focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2">
+        className="min-h-12 rounded-lg bg-ink px-5 text-base font-medium text-white hover:bg-neutral-700 focus-ring">
         Try again
       </button>
     </main>

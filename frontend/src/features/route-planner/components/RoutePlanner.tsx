@@ -1,41 +1,43 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlanRequest, PlanResponse } from "../api/types";
-import { useForecastPlayback } from "../hooks/useForecastPlayback";
 import { useKeyboardShortcuts, useShortcutsEnabled, type ShortcutHandlers } from "../hooks/useKeyboardShortcuts";
-import { usePlanRoutes } from "../hooks/usePlanRoutes";
-import { ForecastPanel } from "./ForecastPanel";
+import { usePlanRoutes, type PlanFailure } from "../hooks/usePlanRoutes";
+import { useTripPlayback } from "../hooks/useTripPlayback";
+import { isCompactLayout } from "../lib/layout";
+import { scrollBehavior } from "../lib/motion";
+import { buildTrack, heatmapFrame, truckAt } from "../lib/playback";
+import { explainRecommendation } from "../lib/recommendation";
+import { tripZone } from "../lib/tripTime";
 import { DataSources, PlanNotices } from "./PlanNotes";
 import { PlannerForm, PlannerFormSkeleton } from "./PlannerForm";
-import type { MapInsets, MapViewRequest } from "./RouteMap";
+import { PlaybackBar } from "./PlaybackBar";
+import { RiskLegend } from "./RiskLegend";
+import type { MapViewRequest } from "./RouteMap";
 import { RouteList } from "./RouteList";
 import { RouteSwitcher } from "./RouteSwitcher";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { TripSummary } from "./TripSummary";
+import { TruckPanel } from "./TruckPanel";
 
 const RouteMap = dynamic(() => import("./RouteMap"), {
   ssr: false,
-  loading: () => <div className="h-full w-full bg-slate-200 motion-safe:animate-pulse" />,
+  loading: () => <div className="h-full w-full bg-neutral-200 motion-safe:animate-pulse" />,
 });
 
 const MAP_ID = "route-map"; // set on the Leaflet container by RouteMap
-const COMPACT_LAYOUT = "(max-width: 1023.98px)"; // below Tailwind's lg breakpoint
 
-type Panel = "planner" | "map";
 type ViewRequestInput = { kind: "fit-routes" } | { kind: "checkpoint"; routeId: string; index: number };
 
-function focusSoon(get: () => HTMLElement | null, selectText = false) {
-  // After a panel switch the target only becomes visible on the next frame.
-  requestAnimationFrame(() => {
-    const el = get();
-    el?.focus();
-    if (selectText && el instanceof HTMLInputElement) el.select();
-  });
+/** Focuses (and on small screens scrolls to) the map. */
+function goToMap({ focus }: { focus: boolean }) {
+  if (isCompactLayout()) {
+    document.getElementById("map-panel")?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+  }
+  if (focus) document.getElementById(MAP_ID)?.focus({ preventScroll: true });
 }
-
-const isCompactLayout = () => window.matchMedia(COMPACT_LAYOUT).matches;
-const getMap = () => document.getElementById(MAP_ID);
 
 export function RoutePlanner() {
   const { plan, pending, error, submit, retry } = usePlanRoutes();
@@ -57,92 +59,101 @@ export function RoutePlanner() {
     setView({ plan, request: { ...request, nonce: nonceRef.current } });
   }, [plan]);
 
-  const [forecastHour, setForecastHour] = useState(0);
-  const [showHeatmap, setShowHeatmap] = useState(true);
-  const maxHour = plan ? plan.heatmap.hours - 1 : 0;
-  const { playing, setPlaying } = useForecastPlayback(maxHour, setForecastHour, plan !== null && showHeatmap);
+  // ---------- the trip, derived from the plan ----------
 
-  /** Which view fills the screen on small screens; both are visible on large screens. */
-  const [panel, setPanel] = useState<Panel>("planner");
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [shortcutsEnabled, setShortcutsEnabled] = useShortcutsEnabled();
+  const zone = useMemo(() => (plan ? tripZone(plan.time_zone) : null), [plan]);
+  /** Every route prepared for playback, best first. */
+  const tracks = useMemo(
+    () => (plan ? [...plan.routes].sort((a, b) => a.rank - b.rank).map((r) => buildTrack(r, plan.departure_time)) : []),
+    [plan],
+  );
+  const rankedRoutes = useMemo(() => tracks.map((track) => track.route), [tracks]);
+  const reason = useMemo(
+    () => (plan ? explainRecommendation(plan.routes, plan.recommended_route_id) : ""),
+    [plan],
+  );
+  const track = tracks.find((t) => t.route.id === selectedId) ?? null;
+
+  const maxHour = plan ? plan.heatmap.hours - 1 : 0;
+  const { hour, playing, speed, setSpeed, play, pause, seek } = useTripPlayback(
+    track ? Math.min(track.arrivalHour, maxHour) : 0,
+    maxHour,
+  );
+  const truck = track ? truckAt(track, hour) : null;
+  const [showHeatmap, setShowHeatmap] = useState(true);
+
+  // ---------- the trip form: open until there is a plan, then folded into the trip summary ----------
+
+  // Stored with the plan being edited, like the selection, so a new plan folds the form away.
+  const [editedPlan, setEditedPlan] = useState<PlanResponse | null>(null);
+  const editing = plan !== null && editedPlan === plan;
+  const setEditing = (next: boolean) => setEditedPlan(next ? plan : null);
+  const formOpen = !plan || editing;
+  const formRef = useRef<HTMLDivElement | null>(null);
+  const tripPanelRef = useRef<HTMLDivElement | null>(null);
+  const tripHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const originInput = useRef<HTMLInputElement | null>(null);
   const setOriginInput = useCallback((el: HTMLInputElement | null) => {
     originInput.current = el;
   }, []);
 
-  // Overlays cover the top and bottom of the map. They are measured when the map fits the
-  // routes rather than kept in state, so the first fit for a new plan already sees them.
-  const mapPanelRef = useRef<HTMLElement | null>(null);
-  const topOverlayRef = useRef<HTMLDivElement | null>(null);
-  const bottomOverlayRef = useRef<HTMLDivElement | null>(null);
-  const getMapInsets = useCallback((): MapInsets => {
-    const panel = mapPanelRef.current?.getBoundingClientRect();
-    if (!panel) return { top: 0, bottom: 0 };
-    const top = topOverlayRef.current?.getBoundingClientRect();
-    const bottom = bottomOverlayRef.current?.getBoundingClientRect();
-    return {
-      top: top?.height ? top.bottom - panel.top : 0,
-      bottom: bottom?.height ? panel.bottom - bottom.top : 0,
-    };
-  }, []);
-
   const handleSubmit = useCallback((req: PlanRequest) => {
-    setForecastHour(0);
-    setPlaying(false);
+    seek(0);
     void submit(req);
-  }, [submit, setPlaying]);
+  }, [submit, seek]);
+  const handleRetry = useCallback(() => {
+    seek(0);
+    retry();
+  }, [retry, seek]);
 
-  const showMap = useCallback(() => {
-    setPanel("map");
-    if (isCompactLayout()) focusSoon(getMap);
-  }, []);
+  // A new plan folds the form away, and with it the button that was just pressed. Bring the
+  // results into view, and move focus to them unless the viewer has moved on to something else.
+  useEffect(() => {
+    if (!plan) return;
+    if (isCompactLayout()) tripPanelRef.current?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || formRef.current?.contains(focused)) {
+      tripHeadingRef.current?.focus({ preventScroll: true });
+    }
+  }, [plan]);
 
   const showCheckpoint = useCallback((routeId: string, index: number) => {
     requestView({ kind: "checkpoint", routeId, index });
-    showMap();
-  }, [requestView, showMap]);
+    goToMap({ focus: isCompactLayout() });
+  }, [requestView]);
 
-  const changeHeatmap = useCallback((show: boolean) => {
-    setShowHeatmap(show);
-    if (!show) setPlaying(false);
-  }, [setPlaying]);
+  // ---------- keyboard shortcuts ----------
 
-  const changeHour = useCallback((hour: number) => {
-    setPlaying(false);
-    setForecastHour(Math.max(0, Math.min(maxHour, hour)));
-  }, [maxHour, setPlaying]);
-
-  const ranked = useMemo(() => (plan ? [...plan.routes].sort((a, b) => a.rank - b.rank) : []), [plan]);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [shortcutsEnabled, setShortcutsEnabled] = useShortcutsEnabled();
   const selectRank = (i: number) => {
-    const route = ranked[i];
+    const route = rankedRoutes[i];
     if (!route) return false;
     select(route.id);
   };
-
   const shortcuts: ShortcutHandlers = {
     "?": () => setHelpOpen(true),
     "/": () => {
-      setPanel("planner");
-      focusSoon(() => originInput.current, true);
+      setEditing(true);
+      // The form may only become visible with the next render.
+      requestAnimationFrame(() => {
+        originInput.current?.focus();
+        originInput.current?.select();
+      });
     },
     "1": () => selectRank(0),
     "2": () => selectRank(1),
     "3": () => selectRank(2),
-    // Like the slider, the hour keys only apply while the heatmap is shown.
-    "[": () => (plan && showHeatmap ? changeHour(forecastHour - 1) : false),
-    "]": () => (plan && showHeatmap ? changeHour(forecastHour + 1) : false),
-    p: () => (plan && showHeatmap ? setPlaying(!playing) : false),
-    h: () => (plan ? changeHeatmap(!showHeatmap) : false),
+    "[": () => (plan ? seek(hour - 1) : false),
+    "]": () => (plan ? seek(hour + 1) : false),
+    p: () => (plan ? (playing ? pause() : play()) : false),
+    h: () => (plan ? setShowHeatmap(!showHeatmap) : false),
     f: () => {
       if (!plan) return false;
       requestView({ kind: "fit-routes" });
-      setPanel("map");
+      goToMap({ focus: false });
     },
-    m: () => {
-      setPanel("map");
-      focusSoon(getMap);
-    },
+    m: () => goToMap({ focus: true }),
   };
   useKeyboardShortcuts(shortcuts, shortcutsEnabled);
 
@@ -152,118 +163,141 @@ export function RoutePlanner() {
     : !error && plan && recommended
       ? `${plan.routes.length} ${plan.routes.length === 1 ? "route" : "routes"} found. ${recommended.name} is recommended.`
       : "";
+  const dimmed = pending ? "opacity-60 transition-opacity motion-reduce:transition-none" : "";
+  const everyRouteHasNoTravel = plan?.routes.every((r) => r.summary.miles_by_level.no_travel > 0) ?? false;
 
   return (
-    <div className="flex h-dvh flex-col bg-slate-50">
-      <a href={`#${MAP_ID}`} onClick={(e) => { e.preventDefault(); setPanel("map"); focusSoon(getMap); }}
-        className="sr-only z-[2000] rounded-md bg-white px-3 py-2 text-sm font-medium text-sky-800 shadow focus:not-sr-only focus:absolute focus:left-2 focus:top-2">
+    <div className="flex min-h-dvh flex-col bg-white text-ink lg:h-dvh">
+      <a href={`#${MAP_ID}`} onClick={(e) => { e.preventDefault(); goToMap({ focus: true }); }}
+        className="sr-only z-[2000] rounded-lg bg-white px-3 py-2 text-sm font-medium text-ink shadow focus:not-sr-only focus:absolute focus:left-2 focus:top-2">
         Skip to map
       </a>
 
-      <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:py-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-base font-semibold text-slate-900 sm:text-lg">Weather-Aware Truck Routing</h1>
-          <p className="hidden text-xs text-slate-600 sm:block">
-            Compare three routes by the weather at your arrival times, your load weight and travel time.
-          </p>
+      <header className="flex min-h-14 items-center justify-between gap-3 bg-ink px-4 text-white sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            strokeLinejoin="round" aria-hidden className="shrink-0">
+            <path d="M1 6h14v10H1zM15 9h4l4 4v3h-8" />
+            <circle cx="6" cy="17.5" r="2" fill="#0b0f17" />
+            <circle cx="18" cy="17.5" r="2" fill="#0b0f17" />
+          </svg>
+          <h1 className="truncate text-lg font-bold tracking-tight">Weather-Aware Truck Routing</h1>
         </div>
-        <button type="button" onClick={() => setHelpOpen(true)} aria-keyshortcuts="?"
-          className="hidden min-h-9 shrink-0 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm text-slate-700
-            hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 sm:inline-flex">
-          Keyboard shortcuts
-          <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-xs">?</kbd>
-        </button>
+        <div className="flex shrink-0 items-center gap-4">
+          {zone && (
+            <p className="hidden text-sm text-neutral-300 md:block">
+              Times in {zone.label} ({zone.isOrigin ? "origin" : "your time zone"})
+            </p>
+          )}
+          <button type="button" onClick={() => setHelpOpen(true)} aria-keyshortcuts="?"
+            className="hidden min-h-9 items-center gap-2 rounded-full bg-neutral-800 px-3.5 text-sm font-medium hover:bg-neutral-700 focus-ring lg:inline-flex">
+            Keyboard shortcuts
+            <kbd className="rounded bg-neutral-700 px-1.5 font-mono text-xs">?</kbd>
+          </button>
+        </div>
       </header>
 
-      <div role="group" aria-label="View" className="flex gap-1 border-b border-slate-200 bg-white p-1.5 lg:hidden">
-        {([["planner", "Trip and routes"], ["map", "Map"]] as const).map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={panel === value}
-            aria-controls={value === "planner" ? "trip-planner" : "map-panel"}
-            onClick={() => (value === "map" ? showMap() : setPanel("planner"))}
-            className={`min-h-10 flex-1 rounded-md text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600
-              ${panel === value ? "bg-sky-700 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Small screens stack both views in one cell and hide the inactive one with `invisible`,
-          which keeps the map's size stable and removes the hidden view from focus order.
-          Both panels are positioned so visually hidden (absolute) text stays inside them
-          instead of stretching the page. */}
-      <main className="grid min-h-0 flex-1 lg:grid-cols-[400px_1fr]">
-        <section id="trip-planner" aria-label="Trip planner"
-          className={`relative col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 lg:border-r lg:border-slate-200
-            ${panel === "map" ? "max-lg:invisible" : ""}`}>
-          <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-5 lg:max-w-none">
-            <Suspense fallback={<PlannerFormSkeleton />}>
-              <PlannerForm pending={pending} onSubmit={handleSubmit} originRef={setOriginInput} />
-            </Suspense>
-            {error && (
-              <div role="alert" className="flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                <p>{error.message}</p>
-                {error.retryable && (
-                  <button type="button" onClick={retry}
-                    className="min-h-8 shrink-0 rounded-md border border-red-300 bg-white px-2.5 text-xs font-medium text-red-800 hover:bg-red-100
-                      focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600">
-                    Try again
-                  </button>
-                )}
-              </div>
-            )}
-            {plan && selectedId ? (
-              <div className={`space-y-3 ${pending ? "opacity-60 transition-opacity" : ""}`}>
-                <PlanNotices notices={plan.notices} />
-                <RouteList routes={plan.routes} recommendedId={plan.recommended_route_id}
-                  recommendationReason={plan.recommendation_reason} selectedId={selectedId} onSelect={select}
-                  onShowCheckpoint={showCheckpoint} onShowMap={showMap} />
-                <DataSources sources={plan.data_sources} />
-              </div>
-            ) : pending ? (
-              <ResultsSkeleton />
-            ) : (
-              !error && (
-                <p className="text-sm text-slate-600">
-                  Enter a trip and choose <span className="font-medium">Plan routes</span> to compare three options.
+      {/* One set of components for every screen size (ADR-0010). Large screens show up to three
+          columns that scroll on their own. Small screens stack everything in one scrolling page:
+          `contents` dissolves the left column, so the map and the truck can sit between the trip
+          and the route cards. */}
+      <main className={`relative flex flex-1 flex-col lg:grid lg:min-h-0 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto]
+        ${plan ? "xl:grid-cols-[360px_minmax(0,1fr)_320px]" : ""}`}>
+        <div className="contents lg:relative lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-neutral-200">
+          <section id="trip-planner" aria-label="Trip planner" ref={tripPanelRef}
+            className="relative order-1 flex flex-col gap-4 border-neutral-200 p-4 lg:border-b lg:p-5">
+            {plan && zone && (
+              <div className={dimmed}>
+                <TripSummary plan={plan} zone={zone} editing={editing} onEditingChange={setEditing} headingRef={tripHeadingRef} />
+                <p className="mt-2 text-xs text-neutral-600 md:hidden">
+                  Times in {zone.label} ({zone.isOrigin ? "origin" : "your time zone"})
                 </p>
-              )
+              </div>
+            )}
+            <div id="trip-form" ref={formRef} hidden={!formOpen} className="mx-auto w-full max-w-xl lg:max-w-none">
+              <Suspense fallback={<PlannerFormSkeleton />}>
+                <PlannerForm pending={pending} onSubmit={handleSubmit} originRef={setOriginInput} />
+              </Suspense>
+            </div>
+            {error && <PlanAlert error={error} onRetry={handleRetry} />}
+            {!plan && !pending && !error && (
+              <p className="mx-auto w-full max-w-xl text-sm leading-normal text-neutral-600 lg:max-w-none">
+                You get up to three routes, rated for the weather at the hour you reach each point.
+              </p>
+            )}
+          </section>
+
+          {plan && selectedId && zone ? (
+            <div className={`relative order-5 space-y-4 p-4 lg:p-5 ${dimmed}`}>
+              <RouteList tracks={tracks} recommendedId={plan.recommended_route_id} recommendationReason={reason}
+                selectedId={selectedId} timeZone={zone.id} onSelect={select} onShowCheckpoint={showCheckpoint} />
+              <DataSources sources={plan.data_sources} />
+            </div>
+          ) : (
+            pending && <ResultsSkeleton />
+          )}
+        </div>
+
+        {plan && selectedId && (
+          <div className={`order-2 space-y-3 px-4 pb-4 lg:hidden ${dimmed}`}>
+            <p className="text-sm leading-normal text-ink">{reason}</p>
+            <RouteSwitcher routes={rankedRoutes} recommendedId={plan.recommended_route_id} selectedId={selectedId} onSelect={select} />
+          </div>
+        )}
+
+        <section id="map-panel" aria-label="Map"
+          className="relative order-3 flex min-h-0 scroll-mt-2 flex-col lg:col-start-2 lg:row-start-1">
+          {plan && (everyRouteHasNoTravel || plan.notices.length > 0) && (
+            <div className="space-y-2 p-3">
+              {everyRouteHasNoTravel && (
+                <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-950">
+                  Every route crosses <strong>No Travel</strong> conditions at this departure time. Consider a later departure.
+                </p>
+              )}
+              <PlanNotices notices={plan.notices} />
+            </div>
+          )}
+          <div className="relative isolate h-[44svh] min-h-72 lg:h-auto lg:min-h-0 lg:flex-1">
+            <RouteMap plan={plan} selectedId={selectedId} onSelect={select} timeZone={zone?.id ?? "UTC"} showHeatmap={showHeatmap}
+              heatmapFrame={plan && track ? heatmapFrame(track.departureMs, hour, plan.heatmap.hours) : 0}
+              truck={truck && { position: truck.position, facing: truck.facing, level: truck.checkpoint.risk_level }}
+              followTruck={playing} viewRequest={viewRequest} />
+            {plan && (
+              <>
+                <div className="absolute left-3 top-3 z-[1000] flex flex-wrap gap-2">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-ink shadow-md
+                    hover:bg-neutral-100 has-focus-visible:ring-2 has-focus-visible:ring-blue-600">
+                    <input type="checkbox" checked={showHeatmap} onChange={(e) => setShowHeatmap(e.target.checked)}
+                      aria-keyshortcuts="H" className="size-4 accent-ink outline-none" />
+                    Weather heatmap
+                  </label>
+                  <button type="button" onClick={() => requestView({ kind: "fit-routes" })} aria-keyshortcuts="F"
+                    className="min-h-11 rounded-full bg-white px-4 text-sm font-medium text-ink shadow-md hover:bg-neutral-100 focus-ring">
+                    Fit routes
+                  </button>
+                </div>
+                <RiskLegend className="pointer-events-none absolute right-3 top-3 z-[1000] space-y-1 rounded-xl bg-white/95 px-3 py-2.5 shadow-md max-sm:hidden" />
+              </>
+            )}
+            {pending && (
+              <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2
+                rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white shadow-lg">
+                Planning routes…
+              </div>
             )}
           </div>
+          {track && truck && zone && (
+            <PlaybackBar track={track} truck={truck} zone={zone} maxHour={maxHour} playing={playing} onPlay={play} onPause={pause}
+              onSeek={seek} speed={speed} onSpeedChange={setSpeed} />
+          )}
         </section>
 
-        <section id="map-panel" ref={mapPanelRef} aria-label="Map"
-          className={`relative col-start-1 row-start-1 min-h-0 lg:col-start-2 ${panel === "planner" ? "max-lg:invisible" : ""}`}>
-          <RouteMap plan={plan} selectedId={selectedId} onSelect={select} forecastHour={forecastHour}
-            showHeatmap={showHeatmap} viewRequest={viewRequest} getInsets={getMapInsets} />
-
-          {plan && selectedId && (
-            <div ref={topOverlayRef} className="absolute left-14 right-3 top-3 z-[1000] lg:hidden">
-              <RouteSwitcher routes={plan.routes} recommendedId={plan.recommended_route_id}
-                selectedId={selectedId} onSelect={select} />
-            </div>
-          )}
-          {plan && (
-            <button type="button" onClick={() => requestView({ kind: "fit-routes" })} aria-keyshortcuts="F"
-              className="absolute right-3 top-[4.75rem] z-[1000] min-h-10 rounded-md bg-white/95 px-3 text-xs font-medium text-slate-800
-                shadow-lg ring-1 ring-slate-900/10 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 lg:top-3">
-              Fit routes
-            </button>
-          )}
-          {pending && (
-            <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2
-              rounded-full bg-slate-900/85 px-4 py-2 text-sm text-white shadow-lg">
-              Planning routes…
-            </div>
-          )}
-
-          <div className="pointer-events-none absolute inset-x-2 bottom-2 z-[1000] sm:inset-x-4 sm:bottom-4">
-            <div className="pointer-events-auto">
-              <ForecastPanel ref={bottomOverlayRef} departureTime={plan?.departure_time ?? null} maxHour={maxHour}
-                hour={forecastHour} onHourChange={changeHour} showHeatmap={showHeatmap}
-                onShowHeatmapChange={changeHeatmap} playing={playing} onPlayingChange={setPlaying} />
-            </div>
+        {plan && track && truck && zone && (
+          <div className={`relative order-4 border-y border-neutral-200 bg-white lg:col-start-2 lg:row-start-2
+            lg:border-b-0 xl:col-start-3 xl:row-span-2 xl:row-start-1 xl:overflow-y-auto xl:border-l xl:border-t-0 ${dimmed}`}>
+            <TruckPanel plan={plan} track={track} truck={truck} zone={zone} />
           </div>
-        </section>
+        )}
       </main>
 
       <p role="status" className="sr-only">{status}</p>
@@ -273,12 +307,32 @@ export function RoutePlanner() {
   );
 }
 
+/** Scrolls itself into view: on a phone it appears below the button that was just pressed. */
+function PlanAlert({ error, onRetry }: { error: PlanFailure; onRetry: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+  }, [error]);
+  return (
+    <div ref={ref} role="alert"
+      className="mx-auto flex w-full max-w-xl scroll-m-4 items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-900 lg:max-w-none">
+      <p>{error.message}</p>
+      {error.retryable && (
+        <button type="button" onClick={onRetry}
+          className="min-h-10 shrink-0 rounded-full bg-red-900 px-4 text-sm font-medium text-white hover:bg-red-800 focus-ring">
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ResultsSkeleton() {
   return (
-    <div className="space-y-2" aria-hidden>
-      <div className="h-4 w-32 rounded bg-slate-200 motion-safe:animate-pulse" />
+    <div className="order-2 space-y-2 p-4 lg:p-5" aria-hidden>
+      <div className="h-6 w-40 rounded bg-neutral-200 motion-safe:animate-pulse" />
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-28 rounded-lg bg-slate-200/70 motion-safe:animate-pulse" />
+        <div key={i} className="h-32 rounded-xl bg-neutral-100 motion-safe:animate-pulse" />
       ))}
     </div>
   );
