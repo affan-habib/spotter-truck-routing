@@ -1,88 +1,70 @@
 "use client";
 
-import type { PlanResponse } from "../api/types";
+import type { PlanResponse, RiskLevel, Weather } from "../api/types";
 import { formatDuration, formatMiles } from "../lib/format";
 import { outlookFrom, type Outlook, type RouteTrack, type TruckState } from "../lib/playback";
 import { RISK_LABEL, RISK_TINT } from "../lib/risk";
 import { formatTripTime, type TripZone } from "../lib/tripTime";
+import { compassName, isNight } from "../lib/weatherScene";
+import { WeatherScene } from "./WeatherScene";
 
 interface Props {
   plan: PlanResponse;
   track: RouteTrack;
   truck: TruckState;
   zone: TripZone;
+  playing: boolean;
 }
 
-/** Conditions where the truck is at the moment shown on the timeline, and what comes next. */
-export function TruckPanel({ plan, track, truck, zone }: Props) {
-  const { weather, risk_level: level, risk_reasons: reasons, mile: readingMile } = truck.checkpoint;
-  const { route } = track;
+/** The checkpoint the truck is at: its weather as a moving picture and one sentence, and what comes next. */
+export function TruckPanel({ plan, track, truck, zone, playing }: Props) {
+  const { checkpoint, arrived } = truck;
+  const { weather, risk_level: level, risk_reasons: reasons } = checkpoint;
   const tint = RISK_TINT[level];
-  const clock = formatTripTime(track.departureMs + truck.hour * 3_600_000, zone.id);
-  const arrival = formatTripTime(track.departureMs + track.arrivalHour * 3_600_000, zone.id);
+  const place = arrived ? `Arrived in ${plan.destination.name}` : `Checkpoint ${checkpoint.index + 1} of ${track.route.checkpoints.length}`;
 
   return (
-    <section aria-labelledby="truck-heading" className="grid gap-x-5 gap-y-4 p-4 md:max-lg:grid-cols-[1.1fr_1fr_1.1fr] lg:shrink-0 xl:p-5">
-      <div>
-        <h2 id="truck-heading" className="text-sm font-medium text-neutral-600">At the truck</h2>
-        <p className="mt-0.5 text-xl font-bold tracking-tight text-ink tabular-nums">
-          {truck.arrived
-            ? `Arrived in ${plan.destination.name}`
-            : `Mile ${Math.round(truck.mile).toLocaleString("en-US")} of ${Math.round(route.distance_miles).toLocaleString("en-US")}`}
-        </p>
+    <section aria-labelledby="truck-heading" className="p-4 md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:gap-x-5 lg:shrink-0 xl:p-5">
+      <div className="mb-3 md:max-lg:col-span-2">
+        <h2 id="truck-heading" className="text-lg font-semibold tracking-tight text-ink">Current checkpoint</h2>
+        <p className="text-sm text-neutral-600 tabular-nums">{place}</p>
         <p className="text-sm text-neutral-600 tabular-nums">
-          {route.name} · {truck.arrived ? `${arrival}, weather on arrival` : clock}
+          {formatTripTime(checkpoint.eta, zone.id)}, mile {Math.round(checkpoint.mile).toLocaleString("en-US")}
         </p>
       </div>
 
-      <div style={{ background: tint.background, color: tint.text }} className="rounded-xl p-4 md:max-lg:row-span-2 transition-colors duration-300 motion-reduce:transition-none">
-        <p className="text-2xl font-bold leading-tight tracking-tight">
-          {RISK_LABEL[level]}{level === "no_travel" ? "" : " risk"}
-        </p>
-        {reasons.length > 0 ? (
-          <ul className="mt-1 text-sm leading-snug">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-        ) : (
-          <p className="mt-1 text-sm leading-snug">Wind, rain and snow are all in the Low range.</p>
-        )}
+      <div style={{ background: tint.background, color: tint.text }}
+        className="overflow-hidden rounded-xl transition-colors duration-300 motion-reduce:transition-none">
+        <WeatherScene weather={weather} night={isNight(Date.parse(checkpoint.eta), checkpoint.lat, checkpoint.lng)}
+          facing={truck.facing} playing={playing && !arrived} />
+        <div className="space-y-1 px-4 py-3 text-sm">
+          <p className="text-base font-semibold leading-snug">{describeConditions(weather, level)}</p>
+          <p>{describeDetails(weather)}</p>
+          {reasons.length > 0 && <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+        </div>
       </div>
 
-      <dl className="grid grid-cols-3 gap-2">
-        <Reading label="Wind" value={Math.round(weather.wind_mph).toString()} unit="mph" />
-        <Reading label="Rain" value={formatAmount(weather.rain_in_hr)} unit="in/hr" />
-        <Reading label="Snow" value={formatAmount(weather.snow_in_hr)} unit="in/hr" />
-      </dl>
-
-      <div className="border-neutral-200 max-md:border-t max-md:pt-4 lg:border-t lg:pt-4">
-        <h3 className="text-sm font-medium text-neutral-600">Ahead</h3>
-        <p className="mt-0.5 text-base font-semibold leading-snug text-ink tabular-nums">
-          {describeOutlook(outlookFrom(track, truck))}
-        </p>
+      <div className="mt-4 text-sm md:max-lg:mt-0">
+        <h3 className="text-neutral-600">Ahead</h3>
+        <p className="leading-snug text-ink tabular-nums">{describeOutlook(outlookFrom(track, truck))}</p>
       </div>
-
-      <p className="text-xs leading-relaxed text-neutral-600 md:max-lg:col-start-3">
-        {weather.summary}{weather.temperature_f === null ? "" : `, ${Math.round(weather.temperature_f)}°F`}.
-        Forecast for the checkpoint at mile {Math.round(readingMile).toLocaleString("en-US")}, at the hour the truck gets there.
-      </p>
     </section>
   );
 }
 
-function Reading({ label, value, unit }: { label: string; value: string; unit: string }) {
-  return (
-    <div className="rounded-xl bg-neutral-100 p-3">
-      <dt className="text-xs font-medium text-neutral-600">{label}</dt>
-      <dd className="mt-0.5">
-        <span className="block text-xl font-bold leading-tight tracking-tight text-ink tabular-nums">{value}</span>
-        <span className="block text-xs text-neutral-600">{unit}</span>
-      </dd>
-    </div>
-  );
+/** "Light snow, 25 mph wind, moderate risk". */
+function describeConditions({ summary, wind_mph }: Weather, level: RiskLevel): string {
+  const risk = RISK_LABEL[level].toLowerCase();
+  return `${summary}, ${Math.round(wind_mph)} mph wind, ${level === "no_travel" ? risk : `${risk} risk`}`;
 }
 
-/** Two decimals, because the Moderate rain threshold is 0.10 in/hr; plain "0" when dry. */
-function formatAmount(value: number): string {
-  if (value === 0) return "0";
-  return value < 0.005 ? "<0.01" : value.toFixed(2);
+/** "24°F, wind from the northwest", with whatever of it is known. */
+function describeDetails({ temperature_f, wind_from_degrees, wind_mph }: Weather): string {
+  const parts = [];
+  if (temperature_f !== null) parts.push(`${Math.round(temperature_f)}°F`);
+  if (wind_from_degrees != null && wind_mph >= 1) parts.push(`wind from the ${compassName(wind_from_degrees)}`);
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function describeOutlook(outlook: Outlook): string {

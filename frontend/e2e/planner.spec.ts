@@ -30,7 +30,7 @@ test("selects routes with the mouse, the arrow keys and the number keys", async 
 
   await cards.nth(2).click();
   await expect(cards.nth(2)).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("list", { name: "Checkpoints on Route A" })).toBeVisible();
+  await expect(page.locator(".route-label-selected")).toHaveText("Route A");
 
   await page.keyboard.press("ArrowUp");
   await expect(cards.nth(1)).toHaveAttribute("aria-checked", "true");
@@ -53,9 +53,9 @@ test("names every route on the map, and a name selects its route", async ({ page
 
 test("drives the truck along the selected route into the storm", async ({ page }) => {
   await planDefaultTrip(page);
-  const panel = page.getByRole("region", { name: "At the truck" });
+  const panel = page.getByRole("region", { name: "Current checkpoint" });
   const slider = page.getByRole("slider", { name: "Forecast hour" });
-  await expect(panel).toContainText("Mile 0 of");
+  await expect(panel).toContainText("Checkpoint 1 of 40");
   await expect(panel).toContainText("Low risk all the way to the destination.");
 
   // Route A, the fastest, runs through the storm.
@@ -63,6 +63,8 @@ test("drives the truck along the selected route into the storm", async ({ page }
   await expect(panel).toContainText(/High risk in \d+ mi, about .* from now \(Wind 28 mph, Snow 1\.2 in\/hr\)\./);
   const start = await page.locator(".truck-badge").boundingBox();
   await slider.fill("8");
+  await expect(panel).toContainText("Heavy snow, 28 mph wind, high risk");
+  await expect(panel).toContainText("24°F, wind from the northwest");
   await expect(panel).toContainText("Snow 1.2 in/hr: High");
   await expect(panel).toContainText(/High risk for another \d+ mi/);
   await expect.poll(async () => (await page.locator(".truck-badge").boundingBox())!.x).toBeGreaterThan(start!.x + 50);
@@ -131,7 +133,7 @@ test("steps through and plays the forecast hours", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Play trip" })).toBeVisible();
   await slider.fill("17");
   await page.getByRole("button", { name: "Play trip" }).click();
-  await expect(page.getByRole("region", { name: "At the truck" })).toContainText("Arrived in Chicago, IL");
+  await expect(page.getByRole("region", { name: "Current checkpoint" })).toContainText("Arrived in Chicago, IL");
   await expect(page.getByRole("button", { name: "Play trip" })).toBeVisible();
 
   await page.keyboard.press("h");
@@ -139,19 +141,21 @@ test("steps through and plays the forecast hours", async ({ page }) => {
   await expect(page.locator("canvas.leaflet-image-layer")).toHaveCount(0);
   // The slider still moves the truck.
   await page.keyboard.press("[");
-  await expect(page.getByRole("region", { name: "At the truck" })).not.toContainText("Arrived");
+  await expect(page.getByRole("region", { name: "Current checkpoint" })).not.toContainText("Arrived");
 });
 
 test("keeps the checkpoint list and the truck in step", async ({ page }) => {
   await planDefaultTrip(page);
   const list = page.getByRole("list", { name: "Checkpoints on Route B" });
-  const panel = page.getByRole("region", { name: "At the truck" });
+  await expect(list).toBeHidden();
+  await page.getByRole("button", { name: "Show all 40 checkpoints" }).click();
+  const panel = page.getByRole("region", { name: "Current checkpoint" });
   const current = list.locator("[aria-current=step]");
   await expect(current).toContainText("Start");
 
   // Choosing a checkpoint moves the truck there.
   await list.getByRole("button", { name: /100 mi/ }).first().click();
-  await expect(panel).toContainText("Mile 100 of");
+  await expect(panel).toContainText("mile 100");
   await expect(current).toContainText("100 mi");
 
   // Moving the truck moves the list, which scrolls to keep the checkpoint visible.
@@ -190,6 +194,24 @@ function heatmapSignature(page: Page) {
     return sum;
   });
 }
+
+/** The pixels of the weather picture. */
+const scenePixels = (page: Page) =>
+  page.getByRole("region", { name: "Current checkpoint" }).locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+
+test("moves the weather picture while playing and holds it while paused", async ({ page }) => {
+  await planDefaultTrip(page);
+  const still = await scenePixels(page);
+  await page.waitForTimeout(200);
+  expect(await scenePixels(page)).toBe(still);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => scenePixels(page)).not.toBe(still);
+  await page.getByRole("button", { name: "Pause" }).click();
+  const paused = await scenePixels(page);
+  await page.waitForTimeout(200);
+  expect(await scenePixels(page)).toBe(paused);
+});
 
 test("offers to show all routes once the map has moved away from them", async ({ page }) => {
   await planDefaultTrip(page);

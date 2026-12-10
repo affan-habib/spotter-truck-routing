@@ -23,7 +23,7 @@ interface Props {
 
 /**
  * The 0–48 hour forecast slider and the trip's timeline in one: it moves the truck along the
- * selected route, and the heatmap and the "At the truck" panel follow. The coloured part of the
+ * selected route, and the heatmap and the "Current checkpoint" panel follow. The coloured part of the
  * track is the trip itself, rated like the route; the rest is the forecast after arrival.
  */
 export function PlaybackBar({

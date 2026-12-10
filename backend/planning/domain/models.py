@@ -46,6 +46,7 @@ class Weather:
     """Conditions for one hour at one place, in the brief's units."""
 
     wind_mph: float
+    wind_from_degrees: float | None  # where the wind comes from; for display only
     rain_in_hr: float
     snow_in_hr: float
     temperature_f: float | None
@@ -62,13 +63,20 @@ class HourlySeries:
 
     start: datetime
     wind_mph: tuple[float, ...]
+    wind_from_degrees: tuple[float | None, ...]
     rain_in_hr: tuple[float, ...]
     snow_in_hr: tuple[float, ...]
     temperature_f: tuple[float | None, ...]
     summary: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        columns = (self.rain_in_hr, self.snow_in_hr, self.temperature_f, self.summary)
+        columns = (
+            self.wind_from_degrees,
+            self.rain_in_hr,
+            self.snow_in_hr,
+            self.temperature_f,
+            self.summary,
+        )
         if any(len(column) != len(self.wind_mph) for column in columns):
             raise ValueError("Every weather column needs one value per hour.")
 
@@ -84,6 +92,7 @@ class HourlySeries:
             raise ValueError(f"{moment.isoformat()} is outside the forecast window.")
         return Weather(
             wind_mph=self.wind_mph[index],
+            wind_from_degrees=self.wind_from_degrees[index],
             rain_in_hr=self.rain_in_hr[index],
             snow_in_hr=self.snow_in_hr[index],
             temperature_f=self.temperature_f[index],

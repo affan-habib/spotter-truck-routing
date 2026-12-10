@@ -135,11 +135,12 @@ function forecast(params) {
   const stormEnds = Date.now() / 1000 + STORM.hours * 3600;
   const items = lats.map((lat, i) => {
     const inStorm = milesBetween([lat, lngs[i]], [STORM.lat, STORM.lng]) <= STORM.radiusMiles;
-    const hourly = { time: [], wind_speed_10m: [], rain: [], showers: [], snowfall: [], temperature_2m: [], weather_code: [] };
+    const hourly = { time: [], wind_speed_10m: [], wind_direction_10m: [], rain: [], showers: [], snowfall: [], temperature_2m: [], weather_code: [] };
     for (let t = start; t <= end; t += 3600) {
       const snowing = inStorm && t <= stormEnds;
       hourly.time.push(t);
       hourly.wind_speed_10m.push(snowing ? 28 : 8);
+      hourly.wind_direction_10m.push(snowing ? 315 : 250);
       hourly.rain.push(0);
       hourly.showers.push(0);
       hourly.snowfall.push(snowing ? 1.2 : 0);

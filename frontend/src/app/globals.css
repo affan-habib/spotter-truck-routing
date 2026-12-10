@@ -70,6 +70,7 @@ body {
 }
 
 .truck-badge {
+  position: relative;
   display: grid;
   place-items: center;
   width: 44px;
@@ -79,6 +80,19 @@ body {
   background: #fff;
   box-shadow: 0 2px 8px rgb(11 15 23 / 0.35);
   transition: border-color 0.3s;
+}
+
+/* Covers a square around the truck with the arrow at its top edge, so turning it moves the arrow
+   around the circle. */
+.truck-wind {
+  position: absolute;
+  inset: -32px;
+  text-align: center;
+  line-height: 0;
+}
+
+.truck-wind[hidden] {
+  display: none;
 }
 
 /* The padding enlarges the tap target beyond the visible pill. */

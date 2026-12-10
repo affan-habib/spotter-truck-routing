@@ -35,10 +35,10 @@ test("keeps the route picker and the route cards in step without moving the page
 
 test("shows a checkpoint from the list on the map", async ({ page }) => {
   await planDefaultTrip(page);
-  await page.getByRole("button", { name: /^Checkpoints/ }).click();
+  await page.getByRole("button", { name: /^Show all \d+ checkpoints/ }).click();
   await page.getByRole("list", { name: "Checkpoints on Route B" }).getByRole("button", { name: /100 mi/ }).first().click();
 
-  await expect(page.getByRole("region", { name: "At the truck" })).toContainText("Mile 100 of");
+  await expect(page.getByRole("region", { name: "Current checkpoint" })).toContainText("mile 100");
   await expect(page.locator(".truck-badge")).toBeInViewport();
 });
 

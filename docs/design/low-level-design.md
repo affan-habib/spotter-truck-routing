@@ -54,7 +54,7 @@ Response `200`:
     "checkpoints": [{
       "index": 0, "lat": 39.74, "lng": -104.99, "mile": 0,
       "eta": "2026-12-10T14:00:00Z",
-      "weather": { "wind_mph": 12, "rain_in_hr": 0, "snow_in_hr": 0, "temperature_f": 34, "summary": "Clear" },
+      "weather": { "wind_mph": 12, "wind_from_degrees": 270, "rain_in_hr": 0, "snow_in_hr": 0, "temperature_f": 34, "summary": "Clear" },
       "risk_level": "low",
       "risk_reasons": []
     }]
@@ -135,14 +135,15 @@ frontend/src/
       SegmentedControl.tsx    a row of choices with one selected (radio group)
       PlanNotes.tsx           the API's notices and the data-source credits
       RouteList.tsx           ranked route cards (radio group)
-      CheckpointList.tsx      every checkpoint as text, in step with the truck
+      CheckpointList.tsx      every checkpoint as text, folded until asked for
       RouteSwitcher.tsx       compact route picker above the map on small screens
       RiskStrip.tsx           a route's risk from start to end as one bar
       RouteMap.tsx            Leaflet map, routes, checkpoints, view control
       MapMarkers.tsx          truck, route labels, origin and destination
       WeatherHeatmapLayer.tsx canvas image overlay for the heatmap
       PlaybackBar.tsx         play/pause, speed, the 0–48 hour trip slider
-      TruckPanel.tsx          weather, risk and reasons at the truck, and the next hazard
+      TruckPanel.tsx          the current checkpoint: weather, risk and reasons, and the next hazard
+      WeatherScene.tsx        the weather at the truck as a picture that moves while playing
       RiskLegend.tsx          the risk colours
       ShortcutsDialog.tsx     native modal dialog listing the shortcuts
       RiskBadge.tsx           colour dot plus label
@@ -152,6 +153,7 @@ frontend/src/
       segments.ts             splits a route into risk-coloured pieces
       playback.ts             truck position, heatmap frame and next hazard at a moment
       tripTime.ts             times in the origin's zone
+      weatherScene.ts         what the weather picture shows, and the drawing
       worstWeather.ts         one line on a route's worst weather and where it starts
       routeStyle.ts           route colours and where their labels go
       layout.ts               whether the page is in its small-screen layout
@@ -211,6 +213,15 @@ Unit tests (`*.test.ts`) sit beside the code they test.
   playback the time between frames was 16.7 ms on average and at most 16.8 ms, so none was
   dropped.
 - Leaflet loads through `next/dynamic` with `ssr: false`, so it is not in the initial JavaScript.
+
+### Weather picture
+
+The current checkpoint is shown as a small canvas picture (`WeatherScene`) with one sentence that
+says the same, so nothing depends on seeing it. Rain and snow fall harder in heavier weather, the
+wind lines get faster and longer with the wind, and everything moves the way the wind blows, as
+seen from the south. The sky is dark when the sun is down at that place and hour. It moves only
+while the trip is playing, and never under reduced motion. An arrow beside the truck on the map
+points where the wind blows, from 10 mph.
 
 ### Map navigation
 
@@ -350,7 +361,7 @@ backend/
   Heatmap cells are added to the same request list, so a plan needs at most about 500
   locations.
 - Open-Meteo `GET /v1/forecast` with comma-separated `latitude` and `longitude` lists (at most
-  100 per request), `hourly=wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code`,
+  100 per request), `hourly=wind_speed_10m,wind_direction_10m,rain,showers,snowfall,temperature_2m,weather_code`,
   `wind_speed_unit=mph`, `precipitation_unit=inch`, `temperature_unit=fahrenheit`,
   `timezone=GMT`, `timeformat=unixtime` and whole-day `start_date`/`end_date`.
 - The origin's zone comes from one small request with `timezone=auto`, run beside the forecasts
@@ -361,7 +372,7 @@ backend/
 - Hour *i* runs from reading *i* to reading *i + 1*. Rain (`rain + showers`) and snow
   (`snowfall`, in inches with `precipitation_unit=inch`) are reported as the amount over the
   preceding hour, so hour *i* takes reading *i + 1*. Wind is a reading at an instant, so the hour
-  takes the higher of its two ends. Missing values (`null`) count as zero. The summary text
+  takes the higher of its two ends, with that end's direction. Missing values (`null`) count as zero. The summary text
   comes from the WMO `weather_code` at the end of the hour.
 
 ### 3.7 Providers and HTTP

@@ -53,6 +53,7 @@ def forecast(hours: int = 4, **columns) -> dict:
     hourly = {
         "time": times,
         "wind_speed_10m": [5.0] * hours,
+        "wind_direction_10m": [270] * hours,
         "rain": [0.0] * hours,
         "showers": [0.0] * hours,
         "snowfall": [0.0] * hours,
@@ -76,7 +77,9 @@ def test_open_meteo_asks_for_the_briefs_units_for_every_location():
     params = recorder.requests[0].url.params
     assert params["latitude"] == "39.7500,41.0000"
     assert params["longitude"] == "-105.0000,-87.6500"
-    assert params["hourly"] == "wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code"
+    assert params["hourly"] == (
+        "wind_speed_10m,wind_direction_10m,rain,showers,snowfall,temperature_2m,weather_code"
+    )
     assert (params["wind_speed_unit"], params["precipitation_unit"]) == ("mph", "inch")
     assert (params["temperature_unit"], params["timezone"]) == ("fahrenheit", "GMT")
     assert (params["start_date"], params["end_date"]) == ("2026-12-10", "2026-12-12")
@@ -109,6 +112,7 @@ def test_each_hour_takes_the_amounts_reported_at_its_end_and_the_higher_wind():
     item = forecast(
         hours=3,
         wind_speed_10m=[10.0, 30.0, 20.0],
+        wind_direction_10m=[90, 315, 180],
         rain=[0.0, 0.2, 0.05],
         showers=[0.0, 0.05, 0.0],
         snowfall=[0.0, 0.0, 0.6],
@@ -122,6 +126,8 @@ def test_each_hour_takes_the_amounts_reported_at_its_end_and_the_higher_wind():
 
     first, second = series.at(START + timedelta(minutes=30)), series.at(START + timedelta(hours=1))
     assert (first.wind_mph, first.rain_in_hr, first.snow_in_hr) == (30.0, 0.25, 0.0)
+    # The direction belongs to the reading the wind speed was taken from.
+    assert (first.wind_from_degrees, second.wind_from_degrees) == (315, 315)
     assert (first.temperature_f, first.summary) == (40.0, "Rain")
     assert (second.wind_mph, second.rain_in_hr, second.snow_in_hr) == (30.0, 0.05, 0.6)
     assert second.summary == "Light snow"

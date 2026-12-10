@@ -112,6 +112,7 @@ def test_a_plan_matches_the_frontend_contract(client, planner):
     }
     assert set(checkpoint["weather"]) == {
         "wind_mph",
+        "wind_from_degrees",
         "rain_in_hr",
         "snow_in_hr",
         "temperature_f",

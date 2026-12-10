@@ -8,7 +8,7 @@ import { RISK_COLOR } from "../lib/risk";
 import { routeColor } from "../lib/routeStyle";
 
 // Markers made of HTML. They are decorative for assistive technology: the route list, the route
-// picker and the "At the truck" panel carry the same information and the same actions.
+// picker and the "Current checkpoint" panel carry the same information and the same actions.
 
 const TRUCK_SVG = `
 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
@@ -16,6 +16,12 @@ const TRUCK_SVG = `
   <path d="M15 9.5h3.6l3.4 3.4v3.1H15z" fill="#0b0f17"/>
   <circle cx="6" cy="17" r="2.2" fill="#0b0f17" stroke="#fff" stroke-width="1.4"/>
   <circle cx="17.8" cy="17" r="2.2" fill="#0b0f17" stroke="#fff" stroke-width="1.4"/>
+</svg>`;
+
+/** Drawn pointing north, outside the truck's circle; turned to the way the wind blows. */
+const WIND_SVG = `
+<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+  <path d="M12 2l8 9h-5v11H9V11H4z" fill="#0369a1" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
 </svg>`;
 
 /** An icon whose content is centred on its point. */
@@ -31,6 +37,8 @@ export interface TruckOnMap {
   position: LatLng;
   facing: "east" | "west";
   level: RiskLevel;
+  /** Where the wind comes from, in degrees, or null when there is no wind worth showing. */
+  windFrom: number | null;
 }
 
 /**
@@ -39,21 +47,24 @@ export interface TruckOnMap {
  */
 export function TruckMarker({ truck, follow }: { truck: TruckOnMap; follow: boolean }) {
   const map = useMap();
-  const markerRef = useRef<{ marker: L.Marker; badge: HTMLElement; icon: HTMLElement } | null>(null);
+  const markerRef = useRef<{ marker: L.Marker; badge: HTMLElement; icon: HTMLElement; wind: HTMLElement } | null>(null);
 
   useEffect(() => {
     const badge = document.createElement("div");
     const icon = document.createElement("span");
     icon.innerHTML = TRUCK_SVG; // a constant, never data
     badge.className = "truck-badge";
-    badge.append(icon);
+    const wind = document.createElement("div");
+    wind.className = "truck-wind";
+    wind.innerHTML = WIND_SVG;
+    badge.append(icon, wind);
     const marker = L.marker([0, 0], {
       icon: htmlIcon(badge, "truck-marker"),
       interactive: false,
       keyboard: false,
       zIndexOffset: 1000,
     });
-    markerRef.current = { marker, badge, icon };
+    markerRef.current = { marker, badge, icon, wind };
     return () => {
       marker.remove();
       markerRef.current = null;
@@ -61,18 +72,20 @@ export function TruckMarker({ truck, follow }: { truck: TruckOnMap; follow: bool
   }, [map]);
 
   const [lat, lng] = truck.position;
-  const { level, facing } = truck;
+  const { level, facing, windFrom } = truck;
   useEffect(() => {
     const current = markerRef.current;
     if (!current) return;
-    const { marker, badge, icon } = current;
+    const { marker, badge, icon, wind } = current;
     const wasInView = map.hasLayer(marker) && map.getBounds().contains(marker.getLatLng());
     marker.setLatLng([lat, lng]);
     if (!map.hasLayer(marker)) marker.addTo(map);
     badge.style.borderColor = RISK_COLOR[level];
     icon.style.transform = facing === "west" ? "scaleX(-1)" : "";
+    wind.hidden = windFrom === null;
+    if (windFrom !== null) wind.style.transform = `rotate(${windFrom + 180}deg)`;
     if (follow && wasInView) map.panInside([lat, lng], { padding: [48, 48], animate: false });
-  }, [map, lat, lng, level, facing, follow]);
+  }, [map, lat, lng, level, facing, windFrom, follow]);
 
   return null;
 }

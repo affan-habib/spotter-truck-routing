@@ -113,7 +113,9 @@ class CachedWeather:
         self, points: Sequence[LatLng], first_day: date, last_day: date
     ) -> list[HourlySeries]:
         keys = [
-            cache_key("weather", self.source.name, _coordinates(p), first_day, last_day)
+            cache_key(
+                "weather-with-direction", self.source.name, _coordinates(p), first_day, last_day
+            )
             for p in points
         ]
         found: dict[str, HourlySeries] = self._cache.get_many(keys)

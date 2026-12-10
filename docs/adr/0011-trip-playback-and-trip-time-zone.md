@@ -37,6 +37,10 @@ time zone lets times be compared and subtracted.
 - **The truck's position** is interpolated between the checkpoints' arrival times. The weather
   and risk beside it are those of the nearest checkpoint, at the hour the truck gets there.
   Nothing is calculated that the plan does not contain.
+- **The weather at the truck** is a picture that moves while the trip plays, with one sentence,
+  instead of separate numbers. The full list of checkpoints is
+  folded on every screen size, not only on small ones as in
+  [ADR-0010](0010-accessibility-and-responsive-layout.md), because the picture shows the current one.
 - **The heatmap frame** is the clock hour that contains the moment shown. Frame 0 is the clock
   hour of departure, so a trip that leaves at 3:45 changes frame at 4:00.
 - **Play stops on arrival,** or at 48 hours on a longer trip. The slider still reaches 48 hours

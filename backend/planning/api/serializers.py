@@ -184,6 +184,7 @@ def _checkpoint(checkpoint: Checkpoint) -> dict[str, Any]:
         "eta": _timestamp(checkpoint.eta),
         "weather": {
             "wind_mph": round(weather.wind_mph, 2),
+            "wind_from_degrees": weather.wind_from_degrees,
             "rain_in_hr": round(weather.rain_in_hr, 3),
             "snow_in_hr": round(weather.snow_in_hr, 3),
             "temperature_f": (

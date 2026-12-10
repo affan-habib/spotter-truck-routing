@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Checkpoint, LatLng, PlanRequest, PlanResponse } from "../api/types";
+import type { Checkpoint, LatLng, PlanRequest, PlanResponse, Weather } from "../api/types";
 import { useKeyboardShortcuts, useShortcutsEnabled, type ShortcutHandlers } from "../hooks/useKeyboardShortcuts";
 import { usePlanRoutes, type PlanFailure } from "../hooks/usePlanRoutes";
 import { useTripPlayback } from "../hooks/useTripPlayback";
@@ -29,6 +29,8 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 
 const SLOW_MESSAGE = "Still working. After a quiet spell the planning service can take up to a minute to answer.";
 const MAP_ID = "route-map"; // set on the Leaflet container by RouteMap
+
+const WIND_ARROW_MPH = 10;
 
 type ViewRequestInput = { kind: "fit-routes" } | { kind: "show-point"; point: LatLng };
 
@@ -272,7 +274,7 @@ export function RoutePlanner() {
           <div className="relative isolate h-[44svh] min-h-72 lg:h-auto lg:min-h-0 lg:flex-1">
             <RouteMap plan={plan} selectedId={selectedId} onSelect={select} timeZone={zone?.id ?? "UTC"} showHeatmap={showHeatmap}
               heatmapFrame={plan && track ? heatmapFrame(track.departureMs, hour, plan.heatmap.hours) : 0}
-              truck={truck && { position: truck.position, facing: truck.facing, level: truck.checkpoint.risk_level }}
+              truck={truck && { position: truck.position, facing: truck.facing, level: truck.checkpoint.risk_level, windFrom: windArrow(truck.checkpoint.weather) }}
               followTruck={playing} viewRequest={viewRequest} onRoutesInViewChange={setRoutesInView} />
             {plan && (
               <>
@@ -314,7 +316,7 @@ export function RoutePlanner() {
         {plan && track && truck && zone && (
           <div className={`relative order-4 border-y border-neutral-200 bg-white lg:col-start-3 lg:row-start-1 lg:flex
             lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:border-y-0 lg:border-l ${dimmed}`}>
-            <TruckPanel plan={plan} track={track} truck={truck} zone={zone} />
+            <TruckPanel plan={plan} track={track} truck={truck} zone={zone} playing={playing} />
             <CheckpointList route={track.route} currentIndex={truck.checkpoint.index} timeZone={zone.id} onGoTo={goToCheckpoint} />
           </div>
         )}
@@ -334,6 +336,11 @@ export function RoutePlanner() {
         enabled={shortcutsEnabled} onEnabledChange={setShortcutsEnabled} />
     </div>
   );
+}
+
+/** The direction for the map's wind arrow. A light breeze has none: it changes nothing for a truck. */
+function windArrow({ wind_mph, wind_from_degrees }: Weather): number | null {
+  return wind_mph >= WIND_ARROW_MPH ? (wind_from_degrees ?? null) : null;
 }
 
 /** Scrolls itself into view: on a phone it appears below the button that was just pressed. */

@@ -15,7 +15,7 @@ export function testRoute(id: string, levels: RiskLevel[], { minutes }: { minute
     lng: -100 + (index * 50) / milesPerDegree,
     mile: index * 50,
     eta: new Date(Date.parse(DEPARTURE) + index * 3_600_000).toISOString(),
-    weather: { wind_mph: 10, rain_in_hr: 0, snow_in_hr: 0, temperature_f: 40, summary: "Clear" },
+    weather: { wind_mph: 10, wind_from_degrees: 270, rain_in_hr: 0, snow_in_hr: 0, temperature_f: 40, summary: "Clear" },
     risk_level,
     risk_reasons: [],
   }));
