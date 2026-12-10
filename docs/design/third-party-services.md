@@ -36,7 +36,7 @@ For a 1,000-mile trip at the default 25-mile interval:
 |------|-------|
 | TomTom requests | 2 geocodes (usually cached) and 1 to 3 routing requests |
 | Weather locations | About 120 checkpoints across three routes, fewer after rounding to 0.05° and removing duplicates, plus up to 200 heatmap cells |
-| Open-Meteo requests | 3 to 5 (at most 100 locations each, at most four at a time) |
+| Open-Meteo requests | 3 to 5 (at most 100 locations each, at most four at a time), plus one small request for the origin's time zone, cached for 7 days |
 
 At these sizes the free Open-Meteo tier allows roughly 25 to 40 uncached plans a day. That is
 enough for the assessment demo. Production should use Open-Meteo's commercial plan or another

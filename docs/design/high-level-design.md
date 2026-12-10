@@ -29,7 +29,7 @@ Grading weights in the brief:
 
 - Correct, explainable risk: every checkpoint lists the rules that raised its level.
 - A deterministic recommendation that follows the brief's order of preference.
-- A map that stays smooth while the forecast slider moves.
+- A map that stays smooth while the truck and the forecast play through the trip.
 - Clear loading, error and empty states, including readable errors when a provider fails.
 - Usable with the keyboard alone, with a screen reader and on a phone.
 
@@ -54,7 +54,7 @@ flowchart LR
 
 | Component | Responsibility |
 |-----------|----------------|
-| **Next.js frontend** | Trip form, ranked route cards, checkpoint table, Leaflet map, heatmap overlay, forecast slider, keyboard shortcuts |
+| **Next.js frontend** | Trip form, ranked route cards, checkpoint table, Leaflet map, heatmap overlay, trip playback with the conditions at the truck, keyboard shortcuts |
 | **Django planning API** | Validates input, calls the providers, places checkpoints, estimates arrival times, classifies risk, ranks routes and builds the heatmap |
 | **TomTom** | Geocoding and truck-aware routes with alternatives ([ADR-0004](../adr/0004-routing-and-geocoding-providers.md)) |
 | **OSRM demo server and Nominatim** | Keyless car routing and geocoding for local development, used only without a TomTom key |
@@ -79,7 +79,7 @@ sequenceDiagram
   A->>W: hourly forecasts for checkpoints and corridor cells (batched, in parallel)
   A->>A: weather at each ETA, classify risk, summarise, rank, build the heatmap
   A-->>F: routes, checkpoints, summaries, recommendation, 49 heatmap frames
-  F->>U: map and route cards; the slider swaps heatmap frames locally
+  F->>U: map and route cards; the slider moves the truck and swaps heatmap frames locally
 ```
 
 The whole plan, including all 49 heatmap frames, comes back in **one response**. Moving the
@@ -99,6 +99,7 @@ slider never calls the server.
 | Heatmap | Risk-level grid for 49 hours, drawn as one canvas image | [0008](../adr/0008-corridor-heatmap.md) |
 | Working before the backend | Temporary in-browser demo data, removed when the API was connected (deprecated) | [0009](../adr/0009-frontend-demo-data.md) |
 | Accessibility and layout | ARIA patterns, a text alternative for the map, optional shortcuts, one responsive layout | [0010](../adr/0010-accessibility-and-responsive-layout.md) |
+| Playback and time zone | One trip clock moves the truck and the heatmap; times are in the origin's zone | [0011](../adr/0011-trip-playback-and-trip-time-zone.md) |
 
 ## 6. Quality attributes
 
@@ -106,9 +107,9 @@ slider never calls the server.
 |-----------|----------|
 | **Correctness** | Risk rules and ranking are pure functions with table-driven tests at every threshold. Browser tests drive the built app against the real API, with a deterministic provider stub. |
 | **Latency** | Geocoding and weather requests run in parallel, weather is batched (up to 100 locations per request), and provider responses are cached. |
-| **UI performance** | One canvas renders all vectors. Route layers are memoised, so a slider step only redraws the heatmap canvas: 7.6 ms on average (95th percentile 12.7 ms) in the development build. |
+| **UI performance** | One canvas renders all vectors. Route layers are memoised, so playback only moves the truck and, once an hour, redraws the heatmap canvas. 400 frames of playback in the development build ran without a dropped frame (at most 16.8 ms between frames). |
 | **Smooth navigation** | Animated "fly to" moves (instant under reduced motion), 0.25 zoom steps, fitting that keeps routes clear of the overlays, and a map that resizes with the layout. |
-| **Resilience** | Provider timeouts and one retry. Readable 422, 502 and 503 errors. The last good plan stays on screen while a new one loads or fails. "Try again" repeats the request when a retry can help: after a network failure, a timeout or a busy or failing service. |
+| **Resilience** | Provider timeouts and one retry. Readable 422, 502 and 503 errors. The last good plan stays on screen while a new one loads, and a failure clears it. "Try again" repeats the request when a retry can help: after a network failure, a timeout or a busy or failing service. |
 | **Security** | Provider keys exist only on the server. CORS allows only the frontend's origin. Input is validated, and requests are throttled per IP address. |
 | **Accessibility** | Keyboard operation, screen reader support, optional single-key shortcuts and a phone layout ([ADR-0010](../adr/0010-accessibility-and-responsive-layout.md)). |
 | **Explainability** | Each checkpoint carries `risk_reasons`, and each plan carries a `recommendation_reason`. |

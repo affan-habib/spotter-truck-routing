@@ -37,6 +37,7 @@ Response `200`:
   "origin":      { "name": "Denver, CO", "lat": 39.74, "lng": -104.99 },
   "destination": { "name": "Chicago, IL", "lat": 41.88, "lng": -87.63 },
   "departure_time": "2026-12-10T14:00:00Z",
+  "time_zone": "America/Denver",            // the origin's IANA zone; null if the lookup failed
   "load_weight_lb": 36000,
   "sample_interval_miles": 25,
   "recommended_route_id": "b",
@@ -61,7 +62,7 @@ Response `200`:
   "heatmap": {
     "bounds": [[36.2, -105.5], [44.9, -87.1]], // [[south, west], [north, east]], outer edges
     "rows": 18, "cols": 34,
-    "hours": 49,                              // frame 0 = departure hour … 48
+    "hours": 49,                              // frame 0 = the clock hour of departure … 48
     "levels": [[null, 0, 1, "…"]]             // levels[hour][row * cols + col]; row 0 = north
   },
   "data_sources": [                         // for attribution; names depend on the providers in use
@@ -101,7 +102,8 @@ frontend/src/
   app/
     page.tsx                  renders <RoutePlanner/>
     error.tsx                 fallback for unexpected rendering errors, with "Try again"
-    globals.css               Tailwind, map focus ring, slider sizing, reduced motion
+    layout.tsx                metadata and the Inter web font
+    globals.css               Tailwind, focus ring, map markers, trip slider, reduced motion
   features/route-planner/
     api/
       types.ts                wire contract (section 1)
@@ -109,24 +111,35 @@ frontend/src/
       errors.ts               PlanError, which says whether sending the same trip again can help
     hooks/
       usePlanRoutes.ts        owns the in-flight request: abort, late-response guard, retry
-      useForecastPlayback.ts  owns the play timer
+      useTripPlayback.ts      owns the moment shown and the animation that advances it
       useKeyboardShortcuts.ts document key listener; the shortcuts on/off preference
     components/
       RoutePlanner.tsx        page layout and state, shortcut handlers, live status
+      TripSummary.tsx         the planned trip in short, with "Edit trip"
       PlannerForm.tsx         trip form; shows each field's error and focuses the first one
       PlanNotes.tsx           the API's notices and the data-source credits
       RouteList.tsx           ranked route cards (radio group)
       CheckpointTable.tsx     every checkpoint as text, with "show on map"
-      RouteSwitcher.tsx       compact route picker over the map on small screens
+      RouteSwitcher.tsx       compact route picker above the map on small screens
+      RouteChip.tsx           a route's letter in its colour
+      RiskStrip.tsx           a route's risk from start to end as one bar
       RouteMap.tsx            Leaflet map, routes, checkpoints, view control
+      MapMarkers.tsx          truck, route labels, origin and destination
       WeatherHeatmapLayer.tsx canvas image overlay for the heatmap
-      ForecastPanel.tsx       legend, heatmap toggle, play/pause, hour slider
+      PlaybackBar.tsx         play/pause, speed, the 0–48 hour trip slider
+      TruckPanel.tsx          weather, risk and reasons at the truck, and the next hazard
+      RiskLegend.tsx          the risk colours
       ShortcutsDialog.tsx     native modal dialog listing the shortcuts
       RiskBadge.tsx           colour dot plus label
     lib/
       geo.ts                  distances, points along a line, Web Mercator
       risk.ts                 level scores, labels, colours
       segments.ts             splits a route into risk-coloured pieces
+      playback.ts             truck position, heatmap frame and next hazard at a moment
+      tripTime.ts             times in the origin's zone
+      recommendation.ts       why the recommended route, in miles and minutes
+      routeStyle.ts           route colours and where their labels go
+      layout.ts               whether the page is in its small-screen layout
       heatmapImage.ts         heatmap levels to RGBA pixels
       shortcuts.ts            shortcut list and the typing-target filter
       tripForm.ts             trip validation with the API's limits
@@ -149,30 +162,33 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 - The API's `detail` message is shown as it is. "Try again" appears only when sending the same
   trip again can help: a network failure, a timeout, a 429 or a 5xx. After a 400 or 422 the
   trip itself has to change.
-- The API's `notices` appear above the route cards, and its `data_sources` are credited below
-  them, as Open-Meteo's CC BY 4.0 licence and OpenStreetMap's attribution require.
+- The API's `notices` appear above the map, and its `data_sources` are credited below
+  the route cards, as Open-Meteo's CC BY 4.0 licence and OpenStreetMap's attribution require.
 
 ### State ownership
 
 | State | Owner | Notes |
 |-------|-------|-------|
-| Request lifecycle (`plan`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads or fails. `error` holds the message and whether a retry can help; `retry()` repeats the last request. The request is aborted on unmount. |
+| Request lifecycle (`plan`, `pending`, `error`) | `usePlanRoutes` | A new submit aborts the previous request, and late responses are dropped. The last good plan stays visible while a new one loads. A failure clears it, so old routes are never read as the answer to the trip that failed. `error` holds the message and whether a retry can help; `retry()` repeats the last request. The request is aborted on unmount. |
 | Selected route | `RoutePlanner` | Stored together with its plan, so a new plan selects its recommended route without an effect. |
 | Map view requests ("fit routes", "show checkpoint") | `RoutePlanner` | Also stored with their plan and a sequence number, so a request is never replayed for a different plan. |
-| Forecast hour, heatmap visibility | `RoutePlanner` | Reset to hour 0 on each submit. Hiding the heatmap stops playback. |
-| Play timer | `useForecastPlayback` | One `setInterval` with cleanup. Moving the slider stops playback. |
-| Heatmap overlay and canvas | `WeatherHeatmapLayer` | Recreated when the plan or visibility changes. A slider step only redraws the canvas. |
+| Moment shown, playing, speed | `useTripPlayback` | Hours after departure, advanced with `requestAnimationFrame`. Reset to 0 on each submit. Moving the slider stops playback; Play after arrival starts over ([ADR-0011](../adr/0011-trip-playback-and-trip-time-zone.md)). |
+| Truck position, weather, next hazard | derived | Calculated from the selected route's checkpoints and the moment shown; never stored. |
+| Heatmap visibility | `RoutePlanner` | Independent of playback. |
+| Heatmap overlay and canvas | `WeatherHeatmapLayer` | Recreated when the plan or visibility changes. The canvas is redrawn only when the hour changes. |
 | Map size | `RouteMap` | A `ResizeObserver` calls `invalidateSize` when the layout changes the container's size. |
 | Shortcuts on/off | `useShortcutsEnabled` | Saved in `localStorage`, shared through `useSyncExternalStore`. |
 
 ### Rendering performance
 
 - All routes and markers share one canvas renderer.
-- `RouteLayers` is memoised, so a slider step re-renders the map component but skips the routes.
+- `RouteLayers` is memoised, so playback re-renders the map component but skips the routes. The
+  truck is moved directly on its Leaflet marker.
 - The heatmap is a canvas with one pixel per cell, stretched over the grid with smoothing. Pixel
-  frames are computed once per plan, and a slider step calls `putImageData` once.
-- Measured with the Performance API on the development build: a slider step, including the React
-  re-render and the canvas redraw, took 7.6 ms on average (95th percentile 12.7 ms, 98 steps).
+  frames are computed once per plan, and a new hour calls `putImageData` once.
+- Measured on the development build (headless Chromium, 1440×900, stub data): over 400 frames of
+  playback the time between frames was 16.7 ms on average and at most 16.8 ms, so none was
+  dropped.
 - Leaflet loads through `next/dynamic` with `ssr: false`, so it is not in the initial JavaScript.
 
 ### Map navigation
@@ -190,8 +206,8 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 | `?` | Show the shortcuts dialog |
 | `/` | Edit the origin |
 | `1`, `2`, `3` | Select the route with that rank |
-| `[`, `]` | Move the forecast one hour back or forward |
-| `p` | Play or pause the forecast |
+| `[`, `]` | Move the truck and the forecast one hour back or forward |
+| `p` | Play or pause the trip |
 | `h` | Show or hide the heatmap |
 | `f` | Fit all routes on the map |
 | `m` | Move focus to the map, where arrow keys pan and `+`/`-` zoom |
@@ -203,7 +219,8 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
 ### Tests
 
 - **Unit tests** (`npm test`, Vitest) cover the API client's messages, retries, cancellation and
-  timeout, trip validation, geometry, the heatmap image and the shortcuts.
+  timeout, trip validation, geometry, playback, trip times, the recommendation's wording, route
+  labels, the heatmap image and the shortcuts.
 - **End-to-end tests** (`npm run test:e2e`, Playwright) drive the production build in Chromium
   against the real Django API. `playwright.config.ts` starts three servers on ports that avoid
   the development ones: a provider stub, the API with its provider base URLs pointing at the
@@ -213,10 +230,12 @@ in [ADR-0010](../adr/0010-accessibility-and-responsive-layout.md).
   direct Denver–Chicago route, so the fastest route is not the recommended one and the heatmap
   changes over the hours. It also serves blank map tiles, and tests can arm it to fail requests.
 - The journeys: a plan with its recommendation and credits; choosing routes by mouse, arrow keys
-  and number keys; the forecast slider, `[`, `]`, Play and the heatmap toggle; showing a
+  number keys and the map labels; driving the truck into the storm; times in the origin's zone;
+  playback with reduced motion; the slider, `[`, `]`, Play and the heatmap toggle; showing a
   checkpoint on the map; the shortcuts dialog and its off switch; form validation, including a
   departure that has passed; recovery from a provider failure with "Try again"; an unknown
-  place, which offers no retry and keeps the last plan; and the phone layout's views.
+  place, which offers no retry and clears the last plan; and the phone layout, where results
+  come into view.
 - One test tagged `@live` plans a trip with the real providers. It runs only with `E2E_LIVE=1`.
 
 ---
@@ -311,6 +330,8 @@ backend/
   100 per request), `hourly=wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code`,
   `wind_speed_unit=mph`, `precipitation_unit=inch`, `temperature_unit=fahrenheit`,
   `timezone=GMT`, `timeformat=unixtime` and whole-day `start_date`/`end_date`.
+- The origin's zone comes from one small request with `timezone=auto`, run beside the forecasts
+  and cached for 7 days. If it fails, `time_zone` is `null` and the plan is still returned.
 - At most four requests run at a time. Each location's series is cached for 30 minutes, keyed by
   rounded coordinates and date range.
 - Hour *i* runs from reading *i* to reading *i + 1*. Rain (`rain + showers`) and snow
@@ -375,7 +396,7 @@ A local `.env` file is read at start-up; variables already set in the environmen
 
 ### 3.9 Testing
 
-`uv run pytest` runs 133 tests in about a second, with no network calls.
+`uv run pytest` runs 135 tests in about a second, with no network calls.
 
 | File | What it covers |
 |------|----------------|
