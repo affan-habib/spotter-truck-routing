@@ -11,6 +11,9 @@ export interface PlanFailure {
   retryable: boolean;
 }
 
+/** A plan usually takes a few seconds. After this long, the page explains the wait. */
+const SLOW_AFTER_MS = 8_000;
+
 /**
  * Owns the in-flight planning request. A new submission aborts the previous one, a late
  * response from an aborted request is ignored, and the last good plan stays visible
@@ -20,6 +23,8 @@ export interface PlanFailure {
 export function usePlanRoutes() {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [pending, setPending] = useState(false);
+  /** True once the plan being waited for has taken unusually long. */
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState<PlanFailure | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const lastRequestRef = useRef<PlanRequest | null>(null);
@@ -32,7 +37,11 @@ export function usePlanRoutes() {
     const controller = new AbortController();
     controllerRef.current = controller;
     setPending(true);
+    setSlow(false);
     setError(null);
+    const slowTimer = window.setTimeout(() => {
+      if (!controller.signal.aborted) setSlow(true);
+    }, SLOW_AFTER_MS);
     try {
       const next = await planRoutes(req, controller.signal);
       if (controller.signal.aborted) return;
@@ -46,9 +55,11 @@ export function usePlanRoutes() {
           : { message: "Something went wrong while planning routes.", retryable: true },
       );
     } finally {
+      window.clearTimeout(slowTimer);
       if (controllerRef.current === controller) {
         controllerRef.current = null;
         setPending(false);
+        setSlow(false);
       }
     }
   }, []);
@@ -58,5 +69,5 @@ export function usePlanRoutes() {
     if (lastRequestRef.current) void submit(lastRequestRef.current);
   }, [submit]);
 
-  return { plan, pending, error, submit, retry };
+  return { plan, pending, slow, error, submit, retry };
 }

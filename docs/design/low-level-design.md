@@ -172,7 +172,8 @@ Unit tests (`*.test.ts`) sit beside the code they test.
 - The form checks each field before sending, with the API's limits: both places, two different
   places, a departure from an hour ago to seven days ahead, and a load of 1 to 80,000 lb. This
   also catches a tab left open for hours, whose departure time has passed.
-- A plan that takes over 60 seconds is abandoned with a message. Cancelling a plan by
+- After 8 seconds of waiting, the page says that it is still working and why it can take long. A
+  plan that takes over 60 seconds is abandoned with a message. Cancelling a plan by
   submitting a new one shows no error.
 - The API's `detail` message is shown as it is. "Try again" appears only when sending the same
   trip again can help: a network failure, a timeout, a 429 or a 5xx. After a 400 or 422 the

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { planDefaultTrip, routeCards } from "./support/trip";
+import { planDefaultTrip, planTrip, routeCards } from "./support/trip";
 
 // The stub's storm sits on the direct Denver–Chicago route (Route A, the fastest). Routes B and C
 // curve around it, and B is the shorter of the two.
@@ -225,4 +225,26 @@ test("changes a place from the trip summary", async ({ page }) => {
   await page.keyboard.type("Omaha, NE"); // replaces the selected text
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Denver, CO to Omaha, NE" })).toBeVisible();
+});
+
+test("explains a long wait, until the plan arrives", async ({ page }) => {
+  const message = page.getByText(/^Still working\./).filter({ visible: true }).first();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route("**/api/routes/plan/", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.clock.install();
+  await planTrip(page);
+  await expect(page.getByRole("button", { name: "Planning routes…" })).toBeDisabled();
+  await expect(message).toHaveCount(0);
+
+  await page.clock.fastForward(9_000);
+  await expect(message).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(/^Still working\./);
+
+  answer();
+  await expect(page.getByRole("status")).toHaveText("3 routes found. Route B is recommended.");
+  await expect(message).toHaveCount(0);
 });

@@ -28,6 +28,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
   loading: () => <div className="h-full w-full bg-neutral-200 motion-safe:animate-pulse" />,
 });
 
+const SLOW_MESSAGE = "Still working. After a quiet spell the planning service can take up to a minute to answer.";
 const MAP_ID = "route-map"; // set on the Leaflet container by RouteMap
 
 type ViewRequestInput = { kind: "fit-routes" } | { kind: "show-point"; point: LatLng };
@@ -41,7 +42,7 @@ function goToMap({ focus }: { focus: boolean }) {
 }
 
 export function RoutePlanner() {
-  const { plan, pending, error, submit, retry } = usePlanRoutes();
+  const { plan, pending, slow, error, submit, retry } = usePlanRoutes();
 
   // Selection and map requests are stored with the plan they belong to: a new plan falls back
   // to its recommendation and never replays a request made for an earlier plan.
@@ -169,7 +170,7 @@ export function RoutePlanner() {
 
   const recommended = plan?.routes.find((r) => r.id === plan.recommended_route_id);
   const status = pending
-    ? "Planning routes…"
+    ? slow ? SLOW_MESSAGE : "Planning routes…"
     : !error && plan && recommended
       ? `${plan.routes.length} ${plan.routes.length === 1 ? "route" : "routes"} found. ${recommended.name} is recommended.`
       : "";
@@ -230,6 +231,11 @@ export function RoutePlanner() {
                 <PlannerForm pending={pending} onSubmit={handleSubmit} originRef={setOriginInput} destinationRef={setDestinationInput} />
               </Suspense>
             </div>
+            {slow && (
+              <p aria-hidden className="mx-auto w-full max-w-xl rounded-xl bg-neutral-100 px-4 py-3 text-sm leading-normal text-ink lg:max-w-none">
+                {SLOW_MESSAGE}
+              </p>
+            )}
             {error && <PlanAlert error={error} onRetry={handleRetry} />}
             {!plan && !pending && !error && (
               <p className="mx-auto w-full max-w-xl text-sm leading-normal text-neutral-600 lg:max-w-none">
