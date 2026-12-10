@@ -102,6 +102,22 @@ class PlanRequestSerializer(serializers.Serializer):
         )
 
 
+class SuggestRequestSerializer(serializers.Serializer):
+    q = serializers.CharField(
+        max_length=200,
+        error_messages={
+            "required": "Enter part of a place name.",
+            "blank": "Enter part of a place name.",
+            "max_length": "Use at most 200 characters.",
+        },
+    )
+
+
+class LocateRequestSerializer(serializers.Serializer):
+    lat = serializers.FloatField(min_value=-90, max_value=90)
+    lng = serializers.FloatField(min_value=-180, max_value=180)
+
+
 def plan_to_json(plan: Plan) -> dict[str, Any]:
     ranks = {route_id: rank for rank, route_id in enumerate(plan.ranked_ids, start=1)}
     grid = plan.heatmap.grid
@@ -109,6 +125,7 @@ def plan_to_json(plan: Plan) -> dict[str, Any]:
         "origin": _place(plan.origin),
         "destination": _place(plan.destination),
         "departure_time": _timestamp(plan.request.departure),
+        "time_zone": plan.time_zone,
         "load_weight_lb": plan.request.load_lb,
         "sample_interval_miles": plan.request.interval_miles,
         "routes": [_route(route, ranks[route.id]) for route in plan.routes],
@@ -172,6 +189,7 @@ def _checkpoint(checkpoint: Checkpoint) -> dict[str, Any]:
         "eta": _timestamp(checkpoint.eta),
         "weather": {
             "wind_mph": round(weather.wind_mph, 2),
+            "wind_from_degrees": weather.wind_from_degrees,
             "rain_in_hr": round(weather.rain_in_hr, 3),
             "snow_in_hr": round(weather.snow_in_hr, 3),
             "temperature_f": (

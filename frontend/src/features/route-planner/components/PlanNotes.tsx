@@ -7,7 +7,7 @@ export function PlanNotices({ notices }: { notices: string[] }) {
   return (
     <ul aria-label="Notes about these routes" className="space-y-1.5">
       {notices.map((notice) => (
-        <li key={notice} className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <li key={notice} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
           {notice}
         </li>
       ))}
@@ -25,14 +25,13 @@ const ROLE_LABEL: Record<DataSource["role"], string> = {
 export function DataSources({ sources }: { sources: DataSource[] }) {
   if (sources.length === 0) return null;
   return (
-    <p className="text-[11px] leading-relaxed text-slate-500">
+    <p className="text-xs leading-relaxed text-neutral-600">
       {sources.map((source, i) => (
         <Fragment key={source.role}>
           {i > 0 && " · "}
           {ROLE_LABEL[source.role] ?? source.role}:{" "}
           <a href={source.url} target="_blank" rel="noreferrer"
-            className="underline decoration-slate-300 underline-offset-2 hover:text-slate-700
-              focus:outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-sky-600">
+            className="underline decoration-neutral-400 underline-offset-2 hover:text-ink focus-ring">
             {source.name}
           </a>
         </Fragment>

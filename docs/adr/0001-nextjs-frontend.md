@@ -35,7 +35,7 @@ JavaScript.
   chunk loads separately.
 - Good, because Vercel or any Node host can deploy it without configuration.
 - Bad, because browser-only libraries such as Leaflet must load with `ssr: false`, and code
-  that needs the viewer's clock (the default departure time) must opt out of prerendering with
+  that needs the viewer's clock (the departure choices) must opt out of prerendering with
   `use(browser())`.
 - Neutral, because Next.js 16 ships its own documentation in `node_modules/next/dist/docs/`,
   and `frontend/AGENTS.md` requires reading it before changing framework code.

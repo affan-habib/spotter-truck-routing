@@ -158,6 +158,14 @@ def test_unknown_and_identical_places_are_rejected():
         planner(places=same).plan(request())
 
 
+def test_a_plan_survives_a_failed_time_zone_lookup():
+    provider = FakeWeather()
+    assert planner(weather_provider=provider).plan(request()).time_zone == "America/Denver"
+
+    provider.zone = ProviderError("Open-Meteo", "HTTP 500")
+    assert planner(weather_provider=provider).plan(request()).time_zone is None
+
+
 def test_forecasts_cover_every_arrival_and_the_48_hour_heatmap():
     provider = FakeWeather()
 

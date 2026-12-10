@@ -79,6 +79,8 @@ class Plan:
     heatmap: Heatmap
     data_sources: tuple[DataSource, ...]
     notices: tuple[str, ...]
+    time_zone: str | None
+    """IANA name of the origin's time zone, or `None` when it could not be looked up."""
 
 
 class SamePlace(PlanningError):
@@ -112,7 +114,11 @@ class Planner:
         samples = [place_checkpoints(g, request.interval_miles, departure) for g in geometries]
         grid = build_grid(geometries)
         longest = max(g.duration_seconds for g in geometries)
-        forecasts = self._forecasts(samples, grid, departure, longest)
+        # The time zone is looked up beside the forecasts, with a short timeout of its own.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            zone = pool.submit(self._time_zone, origin)
+            forecasts = self._forecasts(samples, grid, departure, longest)
+            time_zone = zone.result()
 
         routes = tuple(
             _planned_route(letter, geometry, route_samples, forecasts, request.load_lb)
@@ -134,7 +140,16 @@ class Planner:
             heatmap=hourly_levels(grid, forecasts.at_cell, floor_hour(departure), request.load_lb),
             data_sources=(self._router.source, self._geocoder.source, self._weather.source),
             notices=tuple(n for n in (self._router.notice, *notices) if n),
+            time_zone=time_zone,
         )
+
+    def _time_zone(self, origin: Place) -> str | None:
+        """Only used to show times, so a failure never fails the plan."""
+        try:
+            return self._weather.time_zone(origin.position)
+        except ProviderError as exc:
+            logger.warning("No time zone for the origin: %s", exc)
+            return None
 
     def _geocode(self, origin: str, destination: str) -> tuple[Place, Place]:
         with ThreadPoolExecutor(max_workers=2) as pool:

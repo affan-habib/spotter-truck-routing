@@ -1,7 +1,8 @@
+import { HOUR_MS } from "./playback";
+
 /** The heaviest load the API accepts, in pounds. */
 export const MAX_LOAD_LB = 80_000;
 
-const HOUR_MS = 3_600_000;
 /** The API accepts departures from an hour ago up to seven days ahead. */
 const EARLIEST_DEPARTURE_MS = HOUR_MS;
 const LATEST_DEPARTURE_MS = 7 * 24 * HOUR_MS;
@@ -9,11 +10,11 @@ const LATEST_DEPARTURE_MS = 7 * 24 * HOUR_MS;
 export type TripField = "origin" | "destination" | "departure" | "load";
 export type TripErrors = Partial<Record<TripField, string>>;
 
-/** The form's values as typed; `departure` is a datetime-local value in the viewer's time zone. */
+/** The form's values as typed; `departure` is epoch milliseconds, or null to leave now. */
 export interface TripFields {
   origin: string;
   destination: string;
-  departure: string;
+  departure: number | null;
   load: string;
 }
 
@@ -31,9 +32,8 @@ export function validateTrip(fields: TripFields, now = Date.now()): TripErrors {
   else if (origin.toLowerCase() === destination.toLowerCase())
     errors.destination = "Choose a destination different from the origin.";
 
-  const departure = new Date(fields.departure).getTime();
-  if (Number.isNaN(departure)) errors.departure = "Choose a departure date and time.";
-  else if (departure < now - EARLIEST_DEPARTURE_MS)
+  const departure = fields.departure ?? now;
+  if (departure < now - EARLIEST_DEPARTURE_MS)
     errors.departure = "Choose a departure time no more than an hour in the past.";
   else if (departure > now + LATEST_DEPARTURE_MS)
     errors.departure = "Choose a departure time within the next 7 days.";

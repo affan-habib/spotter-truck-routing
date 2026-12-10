@@ -1,28 +1,39 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/*
+ * Type: one clean sans-serif (Inter) with strong weight contrast. Bold with tight tracking for
+ * the number or name that matters, medium for labels and controls, regular for everything else.
+ * Colour is near-black on white, with one teal accent for the main action and for chosen options.
+ * Other colours are kept for risk levels and routes. White on the accent has a contrast of 4.8:1.
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: #0b0f17;
+  --color-accent: #008080;
+  --color-accent-dark: #006666;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+/* One focus style for every control: visible on white and on grey. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 2px;
+  }
 }
 
 /* ---------- map ---------- */
 
 /* Leaflet makes the map focusable; show where keyboard focus is. */
 .leaflet-container:focus-visible {
-  outline: 3px solid #0369a1;
+  outline: 3px solid #2563eb;
   outline-offset: -3px;
 }
 
@@ -31,30 +42,186 @@ body {
   image-rendering: auto;
 }
 
-/* ---------- forecast slider ---------- */
-
-.forecast-range {
-  accent-color: #0369a1;
-  height: 1.5rem;
+/* Doubled to win over leaflet.css, which loads later with the map. */
+.leaflet-container.leaflet-container {
+  font-family: inherit;
 }
 
-.forecast-range:focus-visible {
-  outline: 2px solid #0369a1;
-  outline-offset: 2px;
+/* HTML markers: Leaflet positions a zero-size box, and the content is centred on it. */
+.map-html-icon {
+  background: none;
+  border: 0;
+}
+
+.truck-marker,
+.endpoint,
+.route-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.endpoint {
+  width: 18px;
+  height: 18px;
+  border: 4px solid #0b0f17;
+  background: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.endpoint-origin {
   border-radius: 9999px;
 }
 
-/* Bigger thumb for fingers (WCAG 2.5.8 target size). */
-@media (pointer: coarse) {
-  .forecast-range {
-    height: 2.75rem;
+.truck-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 4px solid;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(11 15 23 / 0.35);
+  transition: border-color 0.3s;
+}
+
+/* Covers a square around the truck with the arrow at its top edge, so turning it moves the arrow
+   around the circle. */
+.truck-wind {
+  position: absolute;
+  inset: -32px;
+  text-align: center;
+  line-height: 0;
+}
+
+.truck-wind[hidden] {
+  display: none;
+}
+
+/* The departure picker: a sheet at the bottom of small screens, a popover where its field is on
+   large ones (the field sets the position). */
+.departure-dialog {
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 85dvh;
+  border-radius: 1rem 1rem 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.departure-dialog::backdrop {
+  background: rgb(11 15 23 / 0.4);
+}
+
+@media (width >= 64rem) {
+  .departure-dialog {
+    margin: 0;
+    border: 1px solid #e5e5e5;
+    border-radius: 0.75rem;
   }
-  .forecast-range::-webkit-slider-thumb {
-    transform: scale(1.6);
+
+  .departure-dialog::backdrop {
+    background: transparent;
   }
-  .forecast-range::-moz-range-thumb {
-    transform: scale(1.6);
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .departure-dialog {
+    animation: sheet-in 0.2s ease-out;
   }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* The padding enlarges the tap target beyond the visible pill. */
+.route-label {
+  padding: 8px;
+  cursor: pointer;
+}
+
+.route-label-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 9999px;
+  background: #fff;
+  color: #0b0f17;
+  box-shadow: 0 1px 5px rgb(11 15 23 / 0.35);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.route-label-pill i {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+}
+
+/* Above its line, so the truck does not drive over the label. */
+.route-label-selected {
+  transform: translate(-50%, calc(-50% - 36px));
+}
+
+.route-label-selected .route-label-pill {
+  background: #0b0f17;
+  color: #fff;
+}
+
+/* The route colours are dark, so the dot needs an edge on the black pill. */
+.route-label-selected .route-label-pill i {
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+/* ---------- trip slider ---------- */
+
+/* The track is drawn behind the input, coloured by the trip's risk; only the thumb shows here. */
+.trip-range {
+  height: 2.75rem;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.trip-range::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+.trip-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border: 4px solid #fff;
+  border-radius: 9999px;
+  background: #0b0f17;
+  box-shadow: 0 1px 5px rgb(11 15 23 / 0.5);
+}
+
+.trip-range::-moz-range-track {
+  background: transparent;
+}
+
+.trip-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 4px solid #fff;
+  border-radius: 9999px;
+  background: #0b0f17;
+  box-shadow: 0 1px 5px rgb(11 15 23 / 0.5);
+}
+
+.trip-range:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: -4px;
+  border-radius: 9999px;
 }
 
 /* ---------- reduced motion ---------- */
@@ -64,5 +231,8 @@ body {
   .leaflet-fade-anim .leaflet-popup,
   .leaflet-fade-anim .leaflet-tile {
     transition: none !important;
+  }
+  .truck-badge {
+    transition: none;
   }
 }

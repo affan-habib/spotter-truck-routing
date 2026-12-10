@@ -19,6 +19,9 @@ from [template.md](template.md).
 | [0008](0008-corridor-heatmap.md) | Corridor heatmap as a risk-level grid on a canvas overlay | Accepted |
 | [0009](0009-frontend-demo-data.md) | Demo data in the frontend until the API exists | Deprecated: removed when the API was connected |
 | [0010](0010-accessibility-and-responsive-layout.md) | Accessibility, keyboard shortcuts and responsive layout | Accepted |
+| [0011](0011-trip-playback-and-trip-time-zone.md) | One trip clock for the truck, the heatmap and the origin's time zone | Proposed |
+| [0012](0012-place-suggestions.md) | Place suggestions from TomTom, or Open-Meteo without a key | Proposed |
+| [0013](0013-one-page-on-small-screens.md) | One scrolling page on small screens, three columns on large ones; replaces the layout part of 0010 | Proposed |
 
 ## Process
 
@@ -29,10 +32,3 @@ from [template.md](template.md).
   the old one and update both statuses. Fixing typos and links is fine.
 - **Every ADR says how it is confirmed** (tests, review checks or measurements), so it stays
   verifiable.
-
-## History
-
-On 2026-12-10, during their first review, the ADRs were restructured into MADR format,
-renumbered and accepted by Affan Habib. Old to new numbers: 0001 → 0001 and 0002,
-0002 → 0003, 0003 → 0004, 0004 → 0005, 0005 → 0006 and 0007, 0006 → 0008, 0007 → 0009.
-ADR-0010 is new.

@@ -34,6 +34,15 @@ export const RISK_COLOR: Record<RiskLevel, string> = {
   no_travel: "#7e22ce",
 };
 
+/** A pale background and a dark text colour per level, for panels that carry text (7:1 or better). */
+export const RISK_TINT: Record<RiskLevel, { background: string; text: string }> = {
+  low: { background: "#dcfce7", text: "#14532d" },
+  moderate: { background: "#fef9c3", text: "#713f12" },
+  high: { background: "#ffedd5", text: "#7c2d12" },
+  severe: { background: "#fee2e2", text: "#7f1d1d" },
+  no_travel: { background: "#f3e8ff", text: "#581c87" },
+};
+
 export function worseOf(a: RiskLevel, b: RiskLevel): RiskLevel {
   return RISK_SCORE[a] >= RISK_SCORE[b] ? a : b;
 }

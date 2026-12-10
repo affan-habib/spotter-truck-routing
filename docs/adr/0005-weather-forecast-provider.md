@@ -30,7 +30,8 @@ locations. Which forecast source should we use, and how do we stay within its li
 Chosen option: "Open-Meteo", because it returns hourly forecasts for up to 1,000 locations per
 request, in mph and inches, without a key.
 
-- **Variables:** `wind_speed_10m` (sustained wind, mph), `rain` + `showers` (liquid
+- **Variables:** `wind_speed_10m` (sustained wind, mph), `wind_direction_10m` (shown, but not
+  part of the risk rules), `rain` + `showers` (liquid
   precipitation over the past hour, so in/hr), `snowfall` (inches over the past hour, so
   in/hr), `temperature_2m` (°F) and `weather_code` (for the short summary text).
 - **Location budget per plan:** checkpoint coordinates are rounded to 0.05° (about 3 miles)

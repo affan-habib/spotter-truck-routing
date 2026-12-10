@@ -40,6 +40,7 @@ export default defineConfig({
         DJANGO_ALLOWED_HOSTS: "127.0.0.1",
         CORS_ALLOWED_ORIGINS: WEB_URL,
         PLAN_THROTTLE_RATE: "1000/min",
+        SUGGEST_THROTTLE_RATE: "1000/min",
         REDIS_URL: "",
         // Live runs use TOMTOM_API_KEY from the environment, or the keyless fallback without it.
         TOMTOM_API_KEY: live ? (process.env.TOMTOM_API_KEY ?? "") : STUB_TOMTOM_KEY,
@@ -47,6 +48,7 @@ export default defineConfig({
         OSRM_BASE_URL: live ? "" : STUB_URL,
         NOMINATIM_BASE_URL: live ? "" : STUB_URL,
         OPEN_METEO_BASE_URL: live ? "" : STUB_URL,
+        OPEN_METEO_GEOCODING_BASE_URL: live ? "" : STUB_URL,
       },
     },
     {

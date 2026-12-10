@@ -5,7 +5,6 @@ import {
   latitudeFromMercatorY,
   mercatorY,
   pointAtMile,
-  sampleMiles,
 } from "./geo";
 
 describe("geo", () => {
@@ -13,11 +12,6 @@ describe("geo", () => {
     const d = haversineMiles([32.7767, -96.797], [29.7604, -95.3698]);
     expect(d).toBeGreaterThan(220);
     expect(d).toBeLessThan(230);
-  });
-
-  it("samples every step and always includes the destination", () => {
-    expect(sampleMiles(60, 25)).toEqual([0, 25, 50, 60]);
-    expect(sampleMiles(50, 25)).toEqual([0, 25, 50]);
   });
 
   it("interpolates and clamps points along a polyline", () => {

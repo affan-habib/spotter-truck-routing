@@ -7,7 +7,7 @@ so a provider can be replaced, wrapped in a cache or faked in tests.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
@@ -40,6 +40,14 @@ class PlaceNotFound(PlanningError):
         self.query = query
 
 
+class OutsideCoverage(PlanningError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Trips can only start in the United States, and you seem to be somewhere else. "
+            "Type a US city, address or ZIP code."
+        )
+
+
 class NoRouteFound(PlanningError):
     def __init__(self, message: str = "No drivable route was found between these places.") -> None:
         super().__init__(message)
@@ -66,10 +74,31 @@ class ProviderBusy(ProviderError):
         self.message = f"{name} is busy or over its daily limit. Try again later."
 
 
+MAX_SUGGESTIONS = 5
+
+
+def unique_names(names: Iterable[str | None]) -> list[str]:
+    """The first `MAX_SUGGESTIONS` different names, in order, without empty ones."""
+    return list(dict.fromkeys(name for name in names if name))[:MAX_SUGGESTIONS]
+
+
 class Geocoder(Protocol):
     source: DataSource
 
     def geocode(self, query: str) -> Place: ...
+
+    def name_at(self, point: LatLng) -> str:
+        """
+        The name of the place at `point`, which `geocode` finds again. Raises `OutsideCoverage`
+        when it is not in the US.
+        """
+        ...
+
+
+class PlaceSuggester(Protocol):
+    def suggest(self, query: str) -> list[str]:
+        """Names of places in the US that start with or match `query`, best first. May be empty."""
+        ...
 
 
 class Router(Protocol):
@@ -98,4 +127,8 @@ class WeatherProvider(Protocol):
         self, points: Sequence[LatLng], first_day: date, last_day: date
     ) -> list[HourlySeries]:
         """One series per point, in the same order, covering whole UTC days."""
+        ...
+
+    def time_zone(self, point: LatLng) -> str | None:
+        """The IANA name of the time zone at `point`, such as "America/Denver", if known."""
         ...

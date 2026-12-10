@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { validateTrip, type TripFields } from "./tripForm";
 
-// Local time, like the values of a datetime-local field.
-const now = new Date(2026, 11, 10, 12, 0).getTime();
+const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+const now = at(10, 12);
 const trip: TripFields = {
   origin: "Denver, CO",
   destination: "Chicago, IL",
-  departure: "2026-12-10T13:00",
+  departure: at(10, 13),
   load: "36000",
 };
 
@@ -26,15 +26,15 @@ describe("validateTrip", () => {
   });
 
   it("accepts departures from an hour ago up to seven days ahead, like the API", () => {
-    expect(validateTrip({ ...trip, departure: "2026-12-10T11:00" }, now)).toEqual({});
-    expect(validateTrip({ ...trip, departure: "2026-12-17T12:00" }, now)).toEqual({});
-    expect(validateTrip({ ...trip, departure: "2026-12-10T10:59" }, now).departure).toBe(
+    expect(validateTrip({ ...trip, departure: at(10, 11) }, now)).toEqual({});
+    expect(validateTrip({ ...trip, departure: at(17, 12) }, now)).toEqual({});
+    expect(validateTrip({ ...trip, departure: at(10, 10, 59) }, now).departure).toBe(
       "Choose a departure time no more than an hour in the past.",
     );
-    expect(validateTrip({ ...trip, departure: "2026-12-17T12:01" }, now).departure).toBe(
+    expect(validateTrip({ ...trip, departure: at(17, 12, 1) }, now).departure).toBe(
       "Choose a departure time within the next 7 days.",
     );
-    expect(validateTrip({ ...trip, departure: "" }, now).departure).toBe("Choose a departure date and time.");
+    expect(validateTrip({ ...trip, departure: null }, now)).toEqual({});
   });
 
   it("checks the load as it will be sent, in whole pounds", () => {

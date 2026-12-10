@@ -10,8 +10,8 @@ export const API_URL = (
   (process.env.NODE_ENV === "development" ? "http://localhost:8000/api" : "")
 ).replace(/\/$/, "");
 
-/** A first plan on the keyless development services can take several seconds. */
-export const PLAN_TIMEOUT_MS = 60_000;
+/** A sleeping server can need a minute to start, and the plan itself takes some seconds more. */
+export const PLAN_TIMEOUT_MS = 90_000;
 
 /** Plans up to three routes, rated for weather risk, through the Django API. */
 export async function planRoutes(req: PlanRequest, signal?: AbortSignal): Promise<PlanResponse> {

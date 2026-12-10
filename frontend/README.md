@@ -31,7 +31,7 @@ npm run test:e2e
 `playwright.config.ts` builds the app into `.next-e2e` and starts it with the Django API (through
 `uv`, from `../backend`) and a provider stub, `e2e/support/provider-stub.mjs`. The stub stands
 in for TomTom, Open-Meteo and the map tiles, so the tests are deterministic and the app under
-test calls no external services. (The build still downloads the Geist web fonts from Google.)
+test calls no external services. (The build still downloads the Inter web font from Google.)
 Failures keep a trace: open it with `npx playwright show-trace <path>`.
 
 `E2E_LIVE=1 npm run test:e2e` instead runs the one test tagged `@live`, with the API calling

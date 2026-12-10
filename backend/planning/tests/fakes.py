@@ -11,12 +11,24 @@ from planning.domain.geo import cumulative_miles, haversine_miles, route_geometr
 from planning.domain.models import HourlySeries, LatLng, Place, RouteGeometry, Weather
 from planning.providers.base import DataSource, NoRouteFound, PlaceNotFound
 
-CALM = Weather(wind_mph=5.0, rain_in_hr=0.0, snow_in_hr=0.0, temperature_f=50.0, summary="Clear")
+CALM = Weather(
+    wind_mph=5.0,
+    wind_from_degrees=270.0,
+    rain_in_hr=0.0,
+    snow_in_hr=0.0,
+    temperature_f=50.0,
+    summary="Clear",
+)
 
 
 def weather(wind: float = 5.0, rain: float = 0.0, snow: float = 0.0) -> Weather:
     return Weather(
-        wind_mph=wind, rain_in_hr=rain, snow_in_hr=snow, temperature_f=50.0, summary="Test"
+        wind_mph=wind,
+        wind_from_degrees=270.0,
+        rain_in_hr=rain,
+        snow_in_hr=snow,
+        temperature_f=50.0,
+        summary="Test",
     )
 
 
@@ -99,6 +111,12 @@ class FakeWeather:
     def __init__(self, conditions: Callable[[LatLng, datetime], Weather] | None = None) -> None:
         self.conditions = conditions or (lambda place, moment: CALM)
         self.calls: list[tuple[list[LatLng], date, date]] = []
+        self.zone: str | None | Exception = "America/Denver"
+
+    def time_zone(self, point: LatLng) -> str | None:
+        if isinstance(self.zone, Exception):
+            raise self.zone
+        return self.zone
 
     def hourly(
         self, points: Sequence[LatLng], first_day: date, last_day: date
@@ -114,6 +132,7 @@ class FakeWeather:
                 HourlySeries(
                     start=start,
                     wind_mph=tuple(v.wind_mph for v in values),
+                    wind_from_degrees=tuple(v.wind_from_degrees for v in values),
                     rain_in_hr=tuple(v.rain_in_hr for v in values),
                     snow_in_hr=tuple(v.snow_in_hr for v in values),
                     temperature_f=tuple(v.temperature_f for v in values),

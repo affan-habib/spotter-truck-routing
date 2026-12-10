@@ -30,6 +30,8 @@ export interface Place {
 
 export interface Weather {
   wind_mph: number;
+  /** Compass direction the wind comes from, 0 to 360 (270 is west); null when not known. */
+  wind_from_degrees: number | null;
   rain_in_hr: number;
   snow_in_hr: number;
   temperature_f: number | null;
@@ -102,6 +104,8 @@ export interface PlanResponse {
   origin: Place;
   destination: Place;
   departure_time: string;
+  /** IANA zone of the origin, such as "America/Denver"; null or missing when it is not known. */
+  time_zone?: string | null;
   load_weight_lb: number;
   sample_interval_miles: SampleInterval;
   routes: RouteOption[];

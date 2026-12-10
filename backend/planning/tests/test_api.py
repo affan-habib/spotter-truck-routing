@@ -7,7 +7,13 @@ from django.core.cache import cache
 from rest_framework.throttling import ScopedRateThrottle
 
 from planning.api import views
-from planning.providers.base import NoRouteFound, PlaceNotFound, ProviderBusy, ProviderError
+from planning.providers.base import (
+    NoRouteFound,
+    OutsideCoverage,
+    PlaceNotFound,
+    ProviderBusy,
+    ProviderError,
+)
 from planning.services.planner import Planner
 from planning.tests.fakes import FakeGeocoder, FakeRouter, FakeWeather, line
 
@@ -60,6 +66,7 @@ def test_a_plan_matches_the_frontend_contract(client, planner):
         "origin",
         "destination",
         "departure_time",
+        "time_zone",
         "load_weight_lb",
         "sample_interval_miles",
         "routes",
@@ -71,6 +78,7 @@ def test_a_plan_matches_the_frontend_contract(client, planner):
     }
     assert body["origin"] == {"name": "Denver, CO", "lat": 40.0, "lng": -100.0}
     assert body["departure_time"].endswith("Z")
+    assert body["time_zone"] == "America/Denver"
 
     routes = body["routes"]
     assert [r["id"] for r in routes] == ["a", "b", "c"]
@@ -110,6 +118,7 @@ def test_a_plan_matches_the_frontend_contract(client, planner):
     }
     assert set(checkpoint["weather"]) == {
         "wind_mph",
+        "wind_from_degrees",
         "rain_in_hr",
         "snow_in_hr",
         "temperature_f",
@@ -241,6 +250,72 @@ def test_plans_are_throttled_per_address(client, planner, monkeypatch):
     assert statuses == [200, 200, 429]
     assert response.json()["detail"].startswith("Too many plans from this address")
     assert int(response["Retry-After"]) > 0
+
+
+class FakeSuggester:
+    def __init__(self, error=None):
+        self.queries = []
+        self.error = error
+
+    def suggest(self, query):
+        self.queries.append(query)
+        if self.error:
+            raise self.error
+        return ["Dallas, TX"]
+
+
+def suggest(client, monkeypatch, query, error=None):
+    suggester = FakeSuggester(error)
+    monkeypatch.setattr(views, "get_suggester", lambda: suggester)
+    return client.post(
+        "/api/places/suggest/", {"q": query}, content_type="application/json"
+    ), suggester
+
+
+def test_places_are_suggested_from_three_letters(client, monkeypatch):
+    response, suggester = suggest(client, monkeypatch, " dal ")
+    assert (response.status_code, response.json()) == (200, {"suggestions": ["Dallas, TX"]})
+    assert suggester.queries == ["dal"]
+
+    response, suggester = suggest(client, monkeypatch, "da")
+    assert (response.status_code, response.json()) == (200, {"suggestions": []})
+    assert suggester.queries == []
+
+
+def test_unusable_suggestion_requests(client, monkeypatch):
+    assert suggest(client, monkeypatch, "")[0].status_code == 400
+    assert suggest(client, monkeypatch, "x" * 201)[0].status_code == 400
+    assert suggest(client, monkeypatch, "dal", ProviderBusy("TomTom"))[0].status_code == 503
+
+
+def test_suggestions_have_their_own_throttle(client, monkeypatch):
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "suggest", "1/min")
+
+    statuses = [suggest(client, monkeypatch, "dal")[0].status_code for _ in range(2)]
+
+    assert statuses == [200, 429]
+
+
+class FakeLocator:
+    def name_at(self, point):
+        if point != (39.7, -105.0):
+            raise OutsideCoverage()
+        return "Denver, CO"
+
+
+def test_a_position_is_named(client, monkeypatch):
+    monkeypatch.setattr(views, "get_geocoder", FakeLocator)
+
+    def locate(body):
+        response = client.post("/api/places/locate/", body, content_type="application/json")
+        return response.status_code, response.json()
+
+    assert locate({"lat": 39.7, "lng": -105.0}) == (200, {"name": "Denver, CO"})
+    status, body = locate({"lat": 23.8, "lng": 90.4})
+    assert status == 422
+    assert "United States" in body["detail"]
+    assert locate({"lat": 91, "lng": 0})[0] == 400
+    assert locate({})[0] == 400
 
 
 def test_health(client):

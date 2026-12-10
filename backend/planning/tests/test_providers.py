@@ -7,19 +7,38 @@ import httpx
 import pytest
 from django.core.cache.backends.locmem import LocMemCache
 
-from planning.providers.base import NoRouteFound, PlaceNotFound, ProviderBusy, ProviderError
-from planning.providers.cached import CachedGeocoder, CachedRouter, CachedWeather
+from planning.providers.base import (
+    NoRouteFound,
+    OutsideCoverage,
+    PlaceNotFound,
+    ProviderBusy,
+    ProviderError,
+)
+from planning.providers.cached import (
+    CachedGeocoder,
+    CachedRouter,
+    CachedSuggester,
+    CachedWeather,
+    DailyBudget,
+)
 from planning.providers.factory import build_providers
 from planning.providers.http import JsonService, Pacer, build_client
 from planning.providers.nominatim import NominatimGeocoder
 from planning.providers.open_meteo import OpenMeteo
+from planning.providers.open_meteo_places import OpenMeteoSuggester
 from planning.providers.osrm import OsrmRouter
-from planning.providers.tomtom import KG_PER_LB, TomTomGeocoder, TomTomRouter
+from planning.providers.tomtom import (
+    KG_PER_LB,
+    TomTomGeocoder,
+    TomTomRouter,
+    TomTomSuggester,
+)
 from planning.tests.fakes import FakeGeocoder, FakeRouter, FakeWeather, line
 
 USER_AGENT = "weather-aware-truck-routing/test"
 START = datetime(2026, 12, 10, tzinfo=UTC)
 DEPARTURE = datetime(2030, 1, 1, 14, tzinfo=UTC)
+DALLAS = {"lat": 32.78, "lon": -96.8}
 
 
 class Recorder:
@@ -47,6 +66,7 @@ def forecast(hours: int = 4, **columns) -> dict:
     hourly = {
         "time": times,
         "wind_speed_10m": [5.0] * hours,
+        "wind_direction_10m": [270] * hours,
         "rain": [0.0] * hours,
         "showers": [0.0] * hours,
         "snowfall": [0.0] * hours,
@@ -70,7 +90,9 @@ def test_open_meteo_asks_for_the_briefs_units_for_every_location():
     params = recorder.requests[0].url.params
     assert params["latitude"] == "39.7500,41.0000"
     assert params["longitude"] == "-105.0000,-87.6500"
-    assert params["hourly"] == "wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code"
+    assert params["hourly"] == (
+        "wind_speed_10m,wind_direction_10m,rain,showers,snowfall,temperature_2m,weather_code"
+    )
     assert (params["wind_speed_unit"], params["precipitation_unit"]) == ("mph", "inch")
     assert (params["temperature_unit"], params["timezone"]) == ("fahrenheit", "GMT")
     assert (params["start_date"], params["end_date"]) == ("2026-12-10", "2026-12-12")
@@ -79,10 +101,31 @@ def test_open_meteo_asks_for_the_briefs_units_for_every_location():
     assert series[0].start == START
 
 
+def test_open_meteo_names_the_time_zone_of_a_place():
+    recorder = Recorder(httpx.Response(200, json={"timezone": "America/Denver"}))
+
+    assert OpenMeteo(service(recorder)).time_zone((39.7392, -104.9903)) == "America/Denver"
+
+    params = recorder.requests[0].url.params
+    assert (params["latitude"], params["longitude"]) == ("39.7392", "-104.9903")
+    assert params["timezone"] == "auto"
+
+
+def test_a_slow_time_zone_lookup_is_given_up_quickly_and_not_retried():
+    recorder = Recorder(httpx.ReadTimeout("slow"))
+
+    with pytest.raises(ProviderError):
+        OpenMeteo(service(recorder)).time_zone((39.7392, -104.9903))
+
+    (request,) = recorder.requests
+    assert max(request.extensions["timeout"].values()) <= 3
+
+
 def test_each_hour_takes_the_amounts_reported_at_its_end_and_the_higher_wind():
     item = forecast(
         hours=3,
         wind_speed_10m=[10.0, 30.0, 20.0],
+        wind_direction_10m=[90, 315, 180],
         rain=[0.0, 0.2, 0.05],
         showers=[0.0, 0.05, 0.0],
         snowfall=[0.0, 0.0, 0.6],
@@ -96,6 +139,8 @@ def test_each_hour_takes_the_amounts_reported_at_its_end_and_the_higher_wind():
 
     first, second = series.at(START + timedelta(minutes=30)), series.at(START + timedelta(hours=1))
     assert (first.wind_mph, first.rain_in_hr, first.snow_in_hr) == (30.0, 0.25, 0.0)
+    # The direction belongs to the reading the wind speed was taken from.
+    assert (first.wind_from_degrees, second.wind_from_degrees) == (315, 315)
     assert (first.temperature_f, first.summary) == (40.0, "Rain")
     assert (second.wind_mph, second.rain_in_hr, second.snow_in_hr) == (30.0, 0.05, 0.6)
     assert second.summary == "Light snow"
@@ -294,6 +339,27 @@ def test_nominatim_keeps_full_names_for_addresses():
     assert not place.name.endswith("United States")
 
 
+def test_nominatim_names_the_city_at_a_position():
+    result = {
+        "name": "Denver",
+        "addresstype": "city",
+        "display_name": "Denver, Colorado, United States",
+        "address": {"city": "Denver", "state": "Colorado", "country_code": "us"},
+    }
+    recorder = Recorder(httpx.Response(200, json=result))
+
+    assert NominatimGeocoder(service(recorder)).name_at((39.7392, -104.9903)) == "Denver, Colorado"
+    assert recorder.requests[0].url.path == "/reverse"
+
+
+@pytest.mark.parametrize(
+    "result", [{"address": {"country_code": "bd"}}, {"error": "Unable to geocode"}]
+)
+def test_nominatim_positions_outside_the_us_are_refused(result):
+    with pytest.raises(OutsideCoverage):
+        NominatimGeocoder(service(Recorder(httpx.Response(200, json=result)))).name_at((0.0, 0.0))
+
+
 def test_nominatim_unknown_places_are_not_found():
     with pytest.raises(PlaceNotFound) as error:
         NominatimGeocoder(service(Recorder(httpx.Response(200, json=[])))).geocode("Atlantis")
@@ -338,6 +404,93 @@ def test_tomtom_geocodes_within_the_us():
     assert request.url.raw_path.startswith(b"/search/2/geocode/Denver%2C%20CO.json")
     assert (request.url.params["countrySet"], request.url.params["key"]) == ("US", "test-key")
     assert (place.name, place.lat, place.lng) == ("Denver, CO", 39.74, -104.99)
+
+
+def test_tomtom_names_the_place_at_a_position():
+    address = {"countryCode": "US", "freeformAddress": "1437 Bannock Street, Denver, CO 80202"}
+    recorder = Recorder(httpx.Response(200, json={"addresses": [{"address": address}]}))
+
+    name = TomTomGeocoder(service(recorder), "test-key").name_at((39.739212, -104.990341))
+
+    assert name == "1437 Bannock Street, Denver, CO 80202"
+    assert recorder.requests[0].url.path == "/search/2/reverseGeocode/39.73921,-104.99034.json"
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [[{"address": {"countryCode": "BD", "freeformAddress": "Dhaka"}}], []],
+)
+def test_tomtom_positions_outside_the_us_are_refused(addresses):
+    recorder = Recorder(httpx.Response(200, json={"addresses": addresses}))
+
+    with pytest.raises(OutsideCoverage):
+        TomTomGeocoder(service(recorder), "test-key").name_at((23.8103, 90.4125))
+
+
+def test_tomtom_suggests_us_places_for_a_partly_typed_name():
+    def result(name, **extra):
+        return {"address": {"freeformAddress": name}} | extra
+
+    body = {
+        "results": [
+            result("Dallas, TX", entityType="Municipality"),
+            result("Dallas County, TX", entityType="CountrySecondarySubdivision"),
+            result("Dallas, TX"),
+            result("Dallas Parkway, Dallas, TX 75248"),
+            {"address": {}},
+        ]
+    }
+    recorder = Recorder(httpx.Response(200, json=body))
+
+    names = TomTomSuggester(service(recorder), "test-key").suggest("dal")
+
+    assert names == ["Dallas, TX", "Dallas Parkway, Dallas, TX 75248"]
+    request = recorder.requests[0]
+    assert request.url.raw_path.startswith(b"/search/2/search/dal.json")
+    params = request.url.params
+    assert (params["countrySet"], params["typeahead"], params["key"]) == ("US", "true", "test-key")
+
+
+def test_open_meteo_suggests_settlements_with_their_state():
+    body = {
+        "results": [
+            {"name": "Dallas", "admin1": "Texas", "feature_code": "PPLA2"},
+            {"name": "Dallas", "admin1": "Oregon", "feature_code": "PPLA2"},
+            {"name": "Dallas Love Field", "admin1": "Texas", "feature_code": "AIRP"},
+        ]
+    }
+    recorder = Recorder(httpx.Response(200, json=body))
+
+    names = OpenMeteoSuggester(service(recorder)).suggest("dal")
+
+    assert names == ["Dallas, Texas", "Dallas, Oregon"]
+    params = recorder.requests[0].url.params
+    assert (params["name"], params["countryCode"]) == ("dal", "US")
+
+
+def test_open_meteo_leaves_results_out_when_nothing_matches():
+    recorder = Recorder(httpx.Response(200, json={"generationtime_ms": 0.1}))
+
+    assert OpenMeteoSuggester(service(recorder)).suggest("zzzz") == []
+
+
+@pytest.mark.parametrize(
+    ("lookup", "seconds"),
+    [
+        (lambda s: TomTomSuggester(s, "k").suggest("dal"), 3),
+        (lambda s: OpenMeteoSuggester(s).suggest("dal"), 3),
+        (lambda s: TomTomGeocoder(s, "k").name_at((39.74, -104.99)), 3),
+        (lambda s: NominatimGeocoder(s).name_at((39.74, -104.99)), 8),
+    ],
+)
+def test_slow_place_lookups_are_given_up_before_the_browser_does(lookup, seconds):
+    recorder = Recorder(httpx.ReadTimeout("slow"))
+
+    with pytest.raises(ProviderError):
+        lookup(service(recorder))
+
+    (request,) = recorder.requests  # not retried
+    assert max(request.extensions["timeout"].values()) == seconds
 
 
 def test_tomtom_routes_a_truck_by_its_gross_weight_and_departure():
@@ -441,6 +594,35 @@ def test_geocodes_are_cached_regardless_of_case_and_spacing(cache):
     assert inner.queries == ["Denver, CO"]
 
 
+def test_suggestions_are_cached_also_when_there_are_none(cache):
+    recorder = Recorder(httpx.Response(200, json={}))
+    suggester = CachedSuggester(OpenMeteoSuggester(service(recorder)), cache)
+
+    assert suggester.suggest("Zzzz  Z") == suggester.suggest("zzzz z") == []
+    assert len(recorder.requests) == 1
+
+
+def test_place_lookups_stop_at_the_daily_budget_and_geocoding_goes_on(cache):
+    found = {"results": [{"address": {"freeformAddress": "Dallas, TX"}, "position": DALLAS}]}
+    named = {"addresses": [{"address": {"countryCode": "US", "freeformAddress": "Dallas, TX"}}]}
+    recorder = Recorder(*(httpx.Response(200, json=body) for body in (found, named, found)))
+    budget = DailyBudget("TomTom", 2, cache)
+    suggester = CachedSuggester(TomTomSuggester(service(recorder), "k"), cache, budget)
+    geocoder = CachedGeocoder(TomTomGeocoder(service(recorder), "k"), cache, budget)
+
+    suggester.suggest("dal")
+    geocoder.name_at((32.78, -96.8))
+    with pytest.raises(ProviderBusy):
+        suggester.suggest("hou")
+    with pytest.raises(ProviderBusy):
+        geocoder.name_at((29.76, -95.37))
+
+    # Cached answers cost nothing, and a plan's own geocodes are never refused.
+    assert suggester.suggest("dal") == ["Dallas, TX"]
+    assert geocoder.geocode("Dallas, TX").name == "Dallas, TX"
+    assert len(recorder.requests) == 3
+
+
 def test_only_uncached_forecast_locations_are_fetched(cache):
     inner = FakeWeather()
     weather = CachedWeather(inner, cache)
@@ -477,10 +659,18 @@ def test_routes_are_cached_per_departure_hour(cache):
             "test-key",
             [
                 "http://stub.test/tomtom/search/2/geocode/",
+                "http://stub.test/tomtom/search/2/search/",
                 "http://stub.test/tomtom/routing/1/calculateRoute/",
             ],
         ),
-        ("", ["http://stub.test/nominatim/search?", "http://stub.test/osrm/route/v1/driving/"]),
+        (
+            "",
+            [
+                "http://stub.test/nominatim/search?",
+                "http://stub.test/open-meteo-places/v1/search?",
+                "http://stub.test/osrm/route/v1/driving/",
+            ],
+        ),
     ],
 )
 def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
@@ -489,6 +679,7 @@ def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
     settings.NOMINATIM_BASE_URL = "http://stub.test/nominatim"
     settings.OSRM_BASE_URL = "http://stub.test/osrm/"
     settings.OPEN_METEO_BASE_URL = "http://stub.test/open-meteo"
+    settings.OPEN_METEO_GEOCODING_BASE_URL = "http://stub.test/open-meteo-places"
     urls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -498,6 +689,8 @@ def test_providers_call_the_configured_base_urls(settings, api_key, prefixes):
     providers = build_providers(httpx.MockTransport(handler))
     with pytest.raises(ProviderError):
         providers.geocoder.geocode("Base URL test, ZZ")
+    with pytest.raises(ProviderError):
+        providers.suggester.suggest("Base URL test")
     with pytest.raises(ProviderError):
         providers.router.routes((10.0, 20.0), (10.5, 20.5), departure=DEPARTURE, gross_weight_lb=1)
     with pytest.raises(ProviderError):

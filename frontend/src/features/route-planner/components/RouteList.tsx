@@ -1,100 +1,88 @@
 "use client";
 
 import { memo, useEffect, useRef, type KeyboardEvent } from "react";
-import { RISK_LEVELS, type RouteOption } from "../api/types";
+import { RISK_LEVELS } from "../api/types";
 import { formatDuration, formatMiles } from "../lib/format";
+import { isCompactLayout } from "../lib/layout";
 import { scrollBehavior } from "../lib/motion";
+import type { RouteTrack } from "../lib/playback";
 import { handleRadioGroupKey } from "../lib/radioGroup";
 import { RISK_COLOR, RISK_LABEL } from "../lib/risk";
-import { CheckpointTable } from "./CheckpointTable";
-import { RiskBadge } from "./RiskBadge";
+import { routeColor } from "../lib/routeStyle";
+import { formatTripTime } from "../lib/tripTime";
+import { describeWorst } from "../lib/worstWeather";
 
 interface Props {
-  routes: RouteOption[];
+  /** Best first. */
+  tracks: RouteTrack[];
   recommendedId: string;
-  recommendationReason: string;
   selectedId: string;
+  timeZone: string;
   onSelect: (id: string) => void;
-  onShowCheckpoint: (routeId: string, index: number) => void;
-  /** Shown on small screens, where the map is a separate view. */
-  onShowMap: () => void;
 }
 
+/** Memoised, so playback does not re-render the cards. */
 export const RouteList = memo(function RouteList({
-  routes, recommendedId, recommendationReason, selectedId, onSelect, onShowCheckpoint, onShowMap,
+  tracks, recommendedId, selectedId, timeZone, onSelect,
 }: Props) {
-  const ordered = [...routes].sort((a, b) => a.rank - b.rank);
-  const ids = ordered.map((r) => r.id);
-  const selected = routes.find((r) => r.id === selectedId);
-  const everyRouteHasNoTravel = routes.every((r) => r.summary.miles_by_level.no_travel > 0);
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const ids = tracks.map((track) => track.route.id);
+  const fastestMinutes = Math.min(...tracks.map((track) => track.route.duration_minutes));
 
-  // Keep the selected card visible when the selection changes from the map or a shortcut.
+  // Keep the selected card visible in its panel when the selection changes from the map or a
+  // shortcut. On small screens the cards are below the map, and the page must not jump to them.
   const cardRefs = useRef(new Map<string, HTMLElement>());
   useEffect(() => {
+    if (isCompactLayout()) return;
     cardRefs.current.get(selectedId)?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
   }, [selectedId]);
 
   return (
     <section aria-labelledby="routes-heading" className="space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id="routes-heading" className="text-sm font-semibold text-slate-900">Route options</h2>
-          <p className="mt-1 text-xs text-slate-700">{recommendationReason}</p>
-          <p className="mt-1 text-[11px] text-slate-500">Times are shown in your time zone ({timeZone}).</p>
-        </div>
-        <button type="button" onClick={onShowMap}
-          className="min-h-10 shrink-0 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800
-            hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 lg:hidden">
-          View map
-        </button>
-      </div>
-
-      {everyRouteHasNoTravel && (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
-          Every route crosses <strong>No Travel</strong> conditions at this departure time. Consider a
-          later departure.
-        </p>
-      )}
+      <h2 id="routes-heading" className="text-lg font-semibold tracking-tight text-ink">Choose a route</h2>
 
       <div role="radiogroup" aria-labelledby="routes-heading" className="space-y-2">
-        {ordered.map((route, i) => (
+        {tracks.map((track, i) => (
           <RouteCard
-            key={route.id}
-            route={route}
-            recommended={route.id === recommendedId}
-            selected={route.id === selectedId}
+            key={track.route.id}
+            track={track}
+            timeZone={timeZone}
+            recommended={track.route.id === recommendedId}
+            fastest={tracks.length > 1 && track.route.duration_minutes === fastestMinutes}
+            selected={track.route.id === selectedId}
             onSelect={onSelect}
             onKeyDown={(e) => handleRadioGroupKey(e, ids, i, onSelect)}
             cardRef={(el) => {
-              if (el) cardRefs.current.set(route.id, el);
-              else cardRefs.current.delete(route.id);
+              if (el) cardRefs.current.set(track.route.id, el);
+              else cardRefs.current.delete(track.route.id);
             }}
           />
         ))}
       </div>
-
-      {selected && <CheckpointTable route={selected} onShowCheckpoint={onShowCheckpoint} />}
     </section>
   );
 });
 
-function RouteCard({ route, recommended, selected, onSelect, onKeyDown, cardRef }: {
-  route: RouteOption;
+function RouteCard({ track, timeZone, recommended, fastest, selected, onSelect, onKeyDown, cardRef }: {
+  track: RouteTrack;
+  timeZone: string;
   recommended: boolean;
+  fastest: boolean;
   selected: boolean;
   onSelect: (id: string) => void;
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
   cardRef: (el: HTMLElement | null) => void;
 }) {
+  const { route } = track;
   const { summary } = route;
+  const arrival = formatTripTime(route.checkpoints[route.checkpoints.length - 1].eta, timeZone);
   const parts = RISK_LEVELS.filter((l) => summary.miles_by_level[l] > 0);
   const milesText = parts.map((l) => `${RISK_LABEL[l]} ${Math.round(summary.miles_by_level[l])} mi`).join(", ");
+  const worst = describeWorst(route, track.stretches);
   // role="radio" makes the card's children presentational, so give it one clear name.
   const label =
-    `${route.name}${recommended ? ", recommended" : ""}. ${formatMiles(route.distance_miles)}, ` +
-    `travel time ${formatDuration(route.duration_minutes)}, average risk ${summary.average_risk.toFixed(2)} of 4, ` +
-    `highest risk ${RISK_LABEL[summary.worst_level]}. Miles by risk: ${milesText}.`;
+    `${route.name}${recommended ? ", recommended" : ""}${fastest ? ", fastest" : ""}. Arrives ${arrival}, ${formatDuration(route.duration_minutes)}, ` +
+    `${formatMiles(route.distance_miles)}. ${worst}. Highest risk ${RISK_LABEL[summary.worst_level]}, ` +
+    `average risk ${summary.average_risk.toFixed(2)} of 4. Miles by risk: ${milesText}.`;
 
   return (
     <div
@@ -105,41 +93,22 @@ function RouteCard({ route, recommended, selected, onSelect, onKeyDown, cardRef 
       tabIndex={selected ? 0 : -1}
       onClick={() => onSelect(route.id)}
       onKeyDown={onKeyDown}
-      className={`cursor-pointer rounded-lg border bg-white p-3 transition-shadow focus:outline-none
-        focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2
-        ${selected ? "border-sky-600 shadow-md ring-1 ring-sky-600" : "border-slate-200 hover:border-slate-300"}`}
+      className={`relative cursor-pointer rounded-xl border-2 bg-white py-3 pl-5 pr-4 text-sm text-neutral-600 tabular-nums transition-colors focus-ring motion-reduce:transition-none
+        ${selected ? "border-ink" : "border-neutral-200 hover:border-neutral-400"}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-slate-900">{route.name}</span>
-        <span className="flex flex-wrap items-center gap-1.5">
-          {recommended && (
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-              Recommended
-            </span>
-          )}
-          <RiskBadge level={summary.worst_level} prefix="Highest" />
+      {/* The colour of the route's line and label on the map. */}
+      <span aria-hidden style={{ background: routeColor(route) }} className="absolute inset-y-3 left-1.5 w-1 rounded-full" />
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-base font-semibold text-ink">{route.name}</span>
+        {recommended && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900">Recommended</span>}
+        <span className="ml-auto flex items-center gap-1.5 text-ink">
+          <span className="size-2.5 rounded-full" style={{ background: RISK_COLOR[summary.worst_level] }} />
+          {RISK_LABEL[summary.worst_level]}
         </span>
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-        <Stat label="Distance" value={formatMiles(route.distance_miles)} />
-        <Stat label="Travel time" value={formatDuration(route.duration_minutes)} />
-        <Stat label="Average risk" value={`${summary.average_risk.toFixed(2)} / 4`} />
-      </dl>
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-slate-100">
-        {parts.map((l) => (
-          <div key={l} style={{ width: `${(summary.miles_by_level[l] / route.distance_miles) * 100}%`, background: RISK_COLOR[l] }} />
-        ))}
-      </div>
-      <p className="mt-1 text-[11px] text-slate-600">{milesText}</p>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="font-medium tabular-nums text-slate-900">{value}</dd>
+      <p className="mt-0.5">{formatDuration(route.duration_minutes)} · {formatMiles(route.distance_miles)}</p>
+      {/* Where the risk is, for the route being looked at. */}
+      {selected && summary.worst_level !== "low" && <p className="mt-0.5">{worst}</p>}
     </div>
   );
 }

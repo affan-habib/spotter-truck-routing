@@ -14,8 +14,16 @@ import httpx
 
 from ..domain.geo import route_geometry
 from ..domain.models import LatLng, Place, RouteGeometry
-from .base import DataSource, NoRouteFound, PlaceNotFound, ProviderError
-from .http import JsonService
+from .base import (
+    MAX_SUGGESTIONS,
+    DataSource,
+    NoRouteFound,
+    OutsideCoverage,
+    PlaceNotFound,
+    ProviderError,
+    unique_names,
+)
+from .http import QUICK_TIMEOUT, JsonService
 
 BASE_URL = "https://api.tomtom.com"
 KG_PER_LB = 0.45359237
@@ -50,6 +58,64 @@ class TomTomGeocoder:
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
+
+    def name_at(self, point: LatLng) -> str:
+        response = self._service.get(
+            f"{self._base_url}/search/2/reverseGeocode/{point[0]:.5f},{point[1]:.5f}.json",
+            {"key": self._key},
+            timeout=QUICK_TIMEOUT,
+            retry=False,
+        )
+        if response.status_code != 200:
+            raise ProviderError(self._service.service, _describe(response))
+        body = self._service.json(response)
+        try:
+            addresses = [result["address"] for result in body.get("addresses") or []]
+            if not addresses or addresses[0].get("countryCode") != "US":
+                raise OutsideCoverage()
+            return str(addresses[0]["freeformAddress"])
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
+
+
+# States and counties are too large to start or end a trip in.
+AREAS = {"Country", "CountrySubdivision", "CountrySecondarySubdivision"}
+
+
+class TomTomSuggester:
+    """Place names for a partly typed query, from TomTom's fuzzy search in predictive mode."""
+
+    def __init__(self, service: JsonService, api_key: str, base_url: str = BASE_URL) -> None:
+        self._service = service
+        self._key = api_key
+        self._base_url = base_url.rstrip("/")
+
+    def suggest(self, query: str) -> list[str]:
+        response = self._service.get(
+            f"{self._base_url}/search/2/search/{quote(query, safe='')}.json",
+            {
+                "key": self._key,
+                "countrySet": "US",
+                "typeahead": "true",
+                # Cities, ZIP codes, streets and addresses; no shops or other points of interest.
+                "idxSet": "Geo,PAD,Addr,Str",
+                "limit": 2 * MAX_SUGGESTIONS,  # some are dropped below
+            },
+            timeout=QUICK_TIMEOUT,
+            retry=False,
+        )
+        if response.status_code != 200:
+            raise ProviderError(self._service.service, _describe(response))
+        body = self._service.json(response)
+        try:
+            names = [
+                (result.get("address") or {}).get("freeformAddress")
+                for result in body.get("results") or []
+                if result.get("entityType") not in AREAS
+            ]
+        except (TypeError, AttributeError) as exc:
+            raise ProviderError(self._service.service, f"unexpected place format: {exc!r}") from exc
+        return unique_names(names)
 
 
 class TomTomRouter:

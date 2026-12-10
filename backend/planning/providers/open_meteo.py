@@ -11,14 +11,20 @@ from datetime import UTC, date, datetime
 from itertools import pairwise
 from typing import Any
 
+import httpx
+
 from ..domain.models import HourlySeries, LatLng
 from .base import DataSource, ProviderError
 from .http import JsonService
 
 BASE_URL = "https://api.open-meteo.com"
-HOURLY_VARIABLES = "wind_speed_10m,rain,showers,snowfall,temperature_2m,weather_code"
+HOURLY_VARIABLES = (
+    "wind_speed_10m,wind_direction_10m,rain,showers,snowfall,temperature_2m,weather_code"
+)
 MAX_LOCATIONS_PER_REQUEST = 100
 MAX_PARALLEL_REQUESTS = 4
+# The time zone only labels times, so a slow answer is not worth waiting for.
+TIME_ZONE_TIMEOUT = httpx.Timeout(3.0)
 
 # WMO weather interpretation codes, as documented by Open-Meteo.
 WEATHER_CODES = {
@@ -74,6 +80,20 @@ class OpenMeteo:
             results = pool.map(lambda batch: self._fetch(batch, first_day, last_day), batches)
             return [series for batch in results for series in batch]
 
+    def time_zone(self, point: LatLng) -> str | None:
+        """Open-Meteo resolves the zone of a location when asked for `timezone=auto`."""
+        response = self._service.get(
+            self._url,
+            {"latitude": f"{point[0]:.4f}", "longitude": f"{point[1]:.4f}", "timezone": "auto"},
+            timeout=TIME_ZONE_TIMEOUT,
+            retry=False,
+        )
+        body = self._service.json(response)
+        if response.status_code != 200:
+            raise ProviderError("Open-Meteo", f"HTTP {response.status_code} for a time zone")
+        name = body.get("timezone") if isinstance(body, dict) else None
+        return name if isinstance(name, str) and name else None
+
     def _fetch(
         self, points: Sequence[LatLng], first_day: date, last_day: date
     ) -> list[HourlySeries]:
@@ -112,7 +132,8 @@ def parse_series(item: dict[str, Any]) -> HourlySeries:
 
     - rain, showers and snowfall are reported as the amount over the *preceding* hour, so the
       amount that falls during hour `i` is reading `i + 1`;
-    - wind is a reading at an instant, so the hour takes the higher of its two ends;
+    - wind is a reading at an instant, so the hour takes the higher of its two ends,
+      with the direction at that end;
     - temperature is the reading at the start of the hour, for display only.
     """
     hourly = item["hourly"]
@@ -121,10 +142,13 @@ def parse_series(item: dict[str, Any]) -> HourlySeries:
         raise ValueError("readings are not one hour apart")
     wind, rain, showers = hourly["wind_speed_10m"], hourly["rain"], hourly["showers"]
     snow, temperature, codes = hourly["snowfall"], hourly["temperature_2m"], hourly["weather_code"]
+    direction = hourly["wind_direction_10m"]
     hours = range(len(times) - 1)
+    windiest = [i if _amount(wind[i]) >= _amount(wind[i + 1]) else i + 1 for i in hours]
     return HourlySeries(
         start=datetime.fromtimestamp(times[0], tz=UTC),
-        wind_mph=tuple(max(_amount(wind[i]), _amount(wind[i + 1])) for i in hours),
+        wind_mph=tuple(_amount(wind[i]) for i in windiest),
+        wind_from_degrees=tuple(direction[i] for i in windiest),
         rain_in_hr=tuple(round(_amount(rain[i + 1]) + _amount(showers[i + 1]), 3) for i in hours),
         snow_in_hr=tuple(_amount(snow[i + 1]) for i in hours),
         temperature_f=tuple(temperature[i] for i in hours),

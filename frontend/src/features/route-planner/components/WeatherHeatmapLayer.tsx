@@ -1,7 +1,7 @@
 "use client";
 
 import L from "leaflet";
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useMap } from "react-leaflet";
 import type { Heatmap } from "../api/types";
 import { heatmapFramePixels } from "../lib/heatmapImage";
@@ -18,7 +18,7 @@ interface CanvasOverlayInternals {
 /**
  * Leaflet's ImageOverlay positions an element over fixed bounds and zoom-animates it with CSS
  * transforms, so panning and zooming never redraw it. This variant uses a <canvas> holding one
- * pixel per grid cell instead of an <img>: changing the forecast hour is one synchronous
+ * pixel per grid cell instead of an <img>: changing the hour shown is one synchronous
  * `putImageData`, with no image encoding, decoding or flicker. The browser's bilinear scaling
  * turns the coarse grid into a smooth surface.
  */
@@ -38,16 +38,18 @@ const CanvasOverlay = L.ImageOverlay.extend({
 
 interface Props {
   heatmap: Heatmap;
-  hour: number;
+  /** Index into `heatmap.levels`. */
+  frame: number;
   visible: boolean;
 }
 
-export function WeatherHeatmapLayer({ heatmap, hour, visible }: Props) {
+/** Memoised: playback re-renders the map for every step of the truck, but a frame lasts an hour. */
+export const WeatherHeatmapLayer = memo(function WeatherHeatmapLayer({ heatmap, frame, visible }: Props) {
   const map = useMap();
   const frames = useMemo(() => heatmapFramePixels(heatmap), [heatmap]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  // Read when the overlay is (re)created so it starts on the hour currently selected.
-  const hourRef = useRef(hour);
+  // Read when the overlay is (re)created so it starts on the frame currently shown.
+  const frameRef = useRef(frame);
 
   useEffect(() => {
     if (!visible) return;
@@ -60,7 +62,7 @@ export function WeatherHeatmapLayer({ heatmap, hour, visible }: Props) {
     canvas.width = heatmap.cols;
     canvas.height = heatmap.rows;
     canvas.setAttribute("aria-hidden", "true");
-    drawFrame(canvas, frames, hourRef.current, heatmap);
+    drawFrame(canvas, frames, frameRef.current, heatmap);
 
     const overlay = new CanvasOverlay(canvas, heatmap.bounds, {
       pane: PANE,
@@ -75,20 +77,20 @@ export function WeatherHeatmapLayer({ heatmap, hour, visible }: Props) {
   }, [map, heatmap, frames, visible]);
 
   useEffect(() => {
-    hourRef.current = hour;
-    if (canvasRef.current) drawFrame(canvasRef.current, frames, hour, heatmap);
-  }, [frames, hour, heatmap]);
+    frameRef.current = frame;
+    if (canvasRef.current) drawFrame(canvasRef.current, frames, frame, heatmap);
+  }, [frames, frame, heatmap]);
 
   return null;
-}
+});
 
 function drawFrame(
   canvas: HTMLCanvasElement,
   frames: Uint8ClampedArray<ArrayBuffer>[],
-  hour: number,
+  frame: number,
   heatmap: Heatmap,
 ) {
-  const pixels = frames[Math.max(0, Math.min(hour, frames.length - 1))];
+  const pixels = frames[Math.max(0, Math.min(frame, frames.length - 1))];
   const ctx = canvas.getContext("2d");
   if (!pixels || !ctx) return;
   ctx.putImageData(new ImageData(pixels, heatmap.cols, heatmap.rows), 0, 0);

@@ -3,6 +3,8 @@
  *
  * The Django API is pointed here through TOMTOM_BASE_URL and OPEN_METEO_BASE_URL. Answers are
  * computed from each request, so they stay valid whatever the date:
+ * - place suggestions are the names in that file that start with the typed text;
+ * - reverse geocoding names the nearest of those places within 50 miles, and is in Bangladesh otherwise;
  * - geocoding looks the query up in ../fixtures/places.json, ignoring a trailing ZIP code;
  * - routing returns a direct route plus alternatives that curve north and south, at 55 mph;
  * - the forecast is calm except for a snowstorm between Denver and Chicago that lasts for the
@@ -103,6 +105,21 @@ function geocode(query) {
   };
 }
 
+function reverseGeocode(position) {
+  const point = position.split(",").map(Number);
+  const place = Object.values(PLACES).find(({ lat, lon }) => milesBetween(point, [lat, lon]) < 50);
+  return { addresses: [{ address: place ? { countryCode: "US", freeformAddress: place.name } : { countryCode: "BD", freeformAddress: "Dhaka" } }] };
+}
+
+function suggest(text) {
+  const names = Object.values(PLACES).map((place) => place.name);
+  return {
+    results: names
+      .filter((name) => name.toLowerCase().startsWith(text.toLowerCase()))
+      .map((name) => ({ type: "Geography", entityType: "Municipality", address: { freeformAddress: name } })),
+  };
+}
+
 function calculateRoute(locations, maxAlternatives) {
   const stops = locations.split(":").map((pair) => pair.split(",").map(Number));
   if (stops.length > 2) {
@@ -116,6 +133,8 @@ function calculateRoute(locations, maxAlternatives) {
 }
 
 function forecast(params) {
+  // The API asks for the origin's time zone with timezone=auto and no hourly variables.
+  if (params.get("timezone") === "auto") return { timezone: "America/Denver", utc_offset_seconds: -25200 };
   const lats = params.get("latitude").split(",").map(Number);
   const lngs = params.get("longitude").split(",").map(Number);
   const start = Date.parse(`${params.get("start_date")}T00:00:00Z`) / 1000;
@@ -123,11 +142,12 @@ function forecast(params) {
   const stormEnds = Date.now() / 1000 + STORM.hours * 3600;
   const items = lats.map((lat, i) => {
     const inStorm = milesBetween([lat, lngs[i]], [STORM.lat, STORM.lng]) <= STORM.radiusMiles;
-    const hourly = { time: [], wind_speed_10m: [], rain: [], showers: [], snowfall: [], temperature_2m: [], weather_code: [] };
+    const hourly = { time: [], wind_speed_10m: [], wind_direction_10m: [], rain: [], showers: [], snowfall: [], temperature_2m: [], weather_code: [] };
     for (let t = start; t <= end; t += 3600) {
       const snowing = inStorm && t <= stormEnds;
       hourly.time.push(t);
       hourly.wind_speed_10m.push(snowing ? 28 : 8);
+      hourly.wind_direction_10m.push(snowing ? 315 : 250);
       hourly.rain.push(0);
       hourly.showers.push(0);
       hourly.snowfall.push(snowing ? 1.2 : 0);
@@ -177,12 +197,14 @@ async function handle(req, res) {
     return send(res, failure.status, { detailedError: { code: "STUB_FAILURE", message: "Armed by a test" } });
   }
 
-  const tomTom = path.startsWith("/search/2/geocode/") || path.startsWith("/routing/1/calculateRoute/");
+  const tomTom = path.startsWith("/search/2/") || path.startsWith("/routing/1/calculateRoute/");
   if (tomTom && url.searchParams.get("key") !== API_KEY) {
     return send(res, 403, { detailedError: { code: "FORBIDDEN", message: "Unknown key" } });
   }
   let match;
   if ((match = path.match(/^\/search\/2\/geocode\/(.+)\.json$/))) return send(res, 200, geocode(match[1]));
+  if ((match = path.match(/^\/search\/2\/reverseGeocode\/(.+)\.json$/))) return send(res, 200, reverseGeocode(match[1]));
+  if ((match = path.match(/^\/search\/2\/search\/(.+)\.json$/))) return send(res, 200, suggest(match[1]));
   if ((match = path.match(/^\/routing\/1\/calculateRoute\/([^/]+)\/json$/))) {
     return send(res, 200, calculateRoute(match[1], Number(url.searchParams.get("maxAlternatives") ?? 0)));
   }
